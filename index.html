@@ -34,20 +34,26 @@
   #multiplierDisplay { font-size:14px; color:#66ff99; margin-top:4px; text-align:right;}
   #driftDisplay { font-size:13px; color:#4ad6ff; margin-top:4px; text-align:right; min-height:16px; }
 
-  /* ===== Controls ===== */
+  /* ===== Stuurzone: heel scherm = links/rechts sturen (screen-relative) ===== */
+  #steerZone {
+    position:absolute; top:0; left:0; width:100%; height:100%;
+    z-index:4; touch-action:none;
+  }
+  #steerHints {
+    position:absolute; bottom:0; left:0; width:100%; height:100%; z-index:5;
+    pointer-events:none; display:flex;
+  }
+  .steerHint {
+    flex:1; display:flex; align-items:flex-end; justify-content:center;
+    padding-bottom:26px; font-size:30px; opacity:0.18; transition:opacity 0.1s;
+  }
+  .steerHint.active { opacity:0.7; }
+
+  /* ===== Controls (rem) ===== */
   #controls {
-    position:absolute; bottom:0; left:0; width:100%; z-index:6;
-    display:flex; justify-content:space-between; align-items:flex-end; padding:18px;
-    pointer-events:none;
+    position:absolute; bottom:0; right:0; z-index:6;
+    padding:20px; pointer-events:none;
   }
-  #steerGroup { display:flex; gap:14px; pointer-events:auto; }
-  .ctrlBtn {
-    width:76px; height:76px; border-radius:50%;
-    background:rgba(20,20,20,0.55); border:3px solid rgba(255,255,255,0.35);
-    display:flex; align-items:center; justify-content:center; font-size:32px; color:#fff;
-    -webkit-user-select:none;
-  }
-  .ctrlBtn.active { background:rgba(255,204,51,0.55); border-color:#ffcc33; }
   #brakeBtn {
     width:86px; height:86px; border-radius:50%;
     background:rgba(180,30,20,0.55); border:3px solid rgba(255,120,100,0.5);
@@ -169,12 +175,13 @@
   <div id="floatTextLayer"></div>
   <div id="screenFlash"></div>
 
-  <!-- Besturing: links/rechts sturen + rem (rem+sturen = drift) -->
+  <!-- Besturing: hele scherm links/rechts = sturen (screen-relative) + rem-knop (rem+sturen = drift) -->
+  <div id="steerZone"></div>
+  <div id="steerHints">
+    <div class="steerHint" id="leftHint">⬅️</div>
+    <div class="steerHint" id="rightHint">➡️</div>
+  </div>
   <div id="controls">
-    <div id="steerGroup">
-      <div class="ctrlBtn" id="leftBtn">⬅️</div>
-      <div class="ctrlBtn" id="rightBtn">➡️</div>
-    </div>
     <div id="brakeBtn">🛑<br>REM</div>
   </div>
 
@@ -187,7 +194,7 @@
     <div class="statsBox" id="menuStats"></div>
     <button class="bigBtn" id="startBtn">▶ START RUN</button>
     <button class="smallBtn" id="garageBtn">🚙 Garage</button>
-    <div class="subtitle" style="margin-top:18px;">⬅️➡️ sturen · 🛑 remmen<br>Rem + sturen = DRIFT<br>(desktop: pijltjes/A-D, spatie = rem)</div>
+    <div class="subtitle" style="margin-top:18px;">Tik/houd links of rechts op het scherm om te sturen · 🛑 remmen<br>Rem + sturen = scherpe draai/DRIFT (ook bijna stilstaand)<br>(desktop: pijltjes/A-D, spatie = rem)</div>
   </div>
 
   <!-- Garage -->
@@ -327,6 +334,9 @@ function isInsideBuilding(x, y) {
   return blk && blk.type === 'building';
 }
 function roadLineCoord(idx) { return ROAD_W/2 + idx*CELL; }
+const LANE_OFFSET = ROAD_W * 0.25; // afstand van elke rijstrook tot het midden van de weg (tweebaans)
+// axis 'x' = horizontale weg (auto rijdt langs x, fixed=y); axis 'y' = verticale weg (auto rijdt langs y, fixed=x)
+function laneOffset(axis, dir) { return axis==='x' ? LANE_OFFSET*dir : -LANE_OFFSET*dir; }
 
 function buildCity() {
   const blocks = [];
@@ -396,48 +406,53 @@ function createWorld() {
 }
 
 function randomRoadPoint() {
-  // Kiest random punt ergens op het wegennet
+  // Kiest random punt ergens op het wegennet. Geeft de as, de wegmiddenlijn en positie erlangs terug.
   const vertical = Math.random() < 0.5;
   if (vertical) {
     const i = Math.floor(Math.random()*(GRID_N+1));
-    return { x: roadLineCoord(i), y: ROAD_W/2 + Math.random()*(WORLD_SIZE-ROAD_W) };
+    return { axis:'y', road: roadLineCoord(i), pos: ROAD_W/2 + Math.random()*(WORLD_SIZE-ROAD_W) };
   } else {
     const j = Math.floor(Math.random()*(GRID_N+1));
-    return { x: ROAD_W/2 + Math.random()*(WORLD_SIZE-ROAD_W), y: roadLineCoord(j) };
+    return { axis:'x', road: roadLineCoord(j), pos: ROAD_W/2 + Math.random()*(WORLD_SIZE-ROAD_W) };
   }
 }
 
 function spawnTrafficCar() {
-  const p = randomRoadPoint();
-  const axis = Math.random()<0.5 ? 'x' : 'y';
+  const r = randomRoadPoint();
+  const dir = Math.random()<0.5?1:-1;
   const emojis = ['🚗','🚙','🚕','🚌'];
-  return {
-    axis, fixed: axis==='x' ? p.y : p.x, pos: axis==='x' ? p.x : p.y,
-    dir: Math.random()<0.5?1:-1, speed: 70+Math.random()*40,
+  const c = {
+    axis:r.axis, road:r.road, pos:r.pos, dir, speed: 70+Math.random()*40,
     emoji: emojis[Math.floor(Math.random()*emojis.length)],
     wasOnRoad: true
   };
+  c.fixed = c.road + laneOffset(c.axis, c.dir);
+  return c;
 }
 
 function spawnPolice(nearPlayer) {
   const cfg = HEAT_CONFIG[world.heat];
   world.police = [];
   for (let k=0; k<cfg.policeCount; k++) {
-    let p;
+    let axis, road, pos;
     if (nearPlayer && Math.random() < 0.5) {
       // Verschijn ergens vóór/naast de speler, op een dichtbije weg
-      const i = Math.max(0, Math.min(GRID_N, cellInfo(world.x).idx + (Math.random()<0.5?-2:2)));
-      const j = Math.max(0, Math.min(GRID_N, cellInfo(world.y).idx + (Math.random()<0.5?-2:2)));
-      p = { x: roadLineCoord(Math.min(GRID_N,Math.max(0,i))), y: roadLineCoord(Math.min(GRID_N,Math.max(0,j))) };
+      axis = Math.random()<0.5 ? 'x' : 'y';
+      if (axis === 'x') {
+        const j = Math.max(0, Math.min(GRID_N, cellInfo(world.y).idx + (Math.random()<0.5?-2:2)));
+        road = roadLineCoord(j); pos = world.x + (Math.random()-0.5)*300;
+      } else {
+        const i = Math.max(0, Math.min(GRID_N, cellInfo(world.x).idx + (Math.random()<0.5?-2:2)));
+        road = roadLineCoord(i); pos = world.y + (Math.random()-0.5)*300;
+      }
+      pos = Math.max(ROAD_W/2+10, Math.min(WORLD_SIZE-ROAD_W/2-10, pos));
     } else {
-      p = randomRoadPoint();
+      const r = randomRoadPoint(); axis = r.axis; road = r.road; pos = r.pos;
     }
-    const axis = Math.random()<0.5 ? 'x' : 'y';
-    world.police.push({
-      axis, fixed: axis==='x' ? p.y : p.x, pos: axis==='x' ? p.x : p.y,
-      dir: Math.random()<0.5?1:-1, speed: 96*cfg.policeSpeedMul,
-      wasOnRoad: true, closeTimer: 0
-    });
+    const dir = Math.random()<0.5?1:-1;
+    const p = { axis, road, pos, dir, speed: 96*cfg.policeSpeedMul, wasOnRoad:true, closeTimer:0 };
+    p.fixed = p.road + laneOffset(p.axis, p.dir);
+    world.police.push(p);
   }
 }
 
@@ -451,7 +466,7 @@ const HEAT_CONFIG = {
 };
 
 /* ---------------- INPUT ---------------- */
-const input = { left:false, right:false, brake:false };
+const input = { left:false, right:false, brake:false, touchLeft:false, touchRight:false };
 
 function bindHoldButton(elId, onDown, onUp) {
   const node = document.getElementById(elId);
@@ -462,9 +477,29 @@ function bindHoldButton(elId, onDown, onUp) {
   node.addEventListener('pointerleave', up);
   node.addEventListener('pointercancel', up);
 }
-bindHoldButton('leftBtn', () => input.left=true, () => input.left=false);
-bindHoldButton('rightBtn', () => input.right=true, () => input.right=false);
 bindHoldButton('brakeBtn', () => input.brake=true, () => input.brake=false);
+
+// Heel scherm = stuurinput: linkerhelft = links, rechterhelft = rechts.
+// Screen-relative: onafhankelijk van de rijrichting van de auto.
+const steerPointers = new Map(); // pointerId -> 'left' | 'right'
+function updateSteerFromPointers() {
+  let left = false, right = false;
+  for (const side of steerPointers.values()) { if (side==='left') left = true; if (side==='right') right = true; }
+  input.touchLeft = left; input.touchRight = right;
+  el('leftHint').classList.toggle('active', left);
+  el('rightHint').classList.toggle('active', right);
+}
+const steerZoneEl = document.getElementById('steerZone');
+steerZoneEl.addEventListener('pointerdown', e => {
+  e.preventDefault(); ensureAudio();
+  const side = e.clientX < window.innerWidth/2 ? 'left' : 'right';
+  steerPointers.set(e.pointerId, side);
+  updateSteerFromPointers();
+});
+function releaseSteerPointer(e) { steerPointers.delete(e.pointerId); updateSteerFromPointers(); }
+steerZoneEl.addEventListener('pointerup', releaseSteerPointer);
+steerZoneEl.addEventListener('pointercancel', releaseSteerPointer);
+steerZoneEl.addEventListener('pointerleave', releaseSteerPointer);
 
 window.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft' || e.key.toLowerCase()==='a') input.left = true;
@@ -477,7 +512,12 @@ window.addEventListener('keyup', e => {
   if (e.key === ' ' || e.key === 'ArrowDown' || e.key.toLowerCase()==='s') input.brake = false;
 });
 
-function getSteer() { let s=0; if(input.left) s-=1; if(input.right) s+=1; return s; }
+function getSteer() {
+  let s = 0;
+  if (input.left || input.touchLeft) s -= 1;
+  if (input.right || input.touchRight) s += 1;
+  return s;
+}
 
 /* ---------------- UI HELPERS ---------------- */
 const el = id => document.getElementById(id);
@@ -615,12 +655,12 @@ function dist(x1,y1,x2,y2){ return Math.hypot(x1-x2,y1-y2); }
 function normalizeAngle(a){ while(a>Math.PI)a-=Math.PI*2; while(a<-Math.PI)a+=Math.PI*2; return a; }
 function carWorldPos(c){ return c.axis==='x' ? {x:c.pos,y:c.fixed} : {x:c.fixed,y:c.pos}; }
 
-/* ---------------- RAIL-VOERTUIG UPDATE (verkeer + politie) ---------------- */
+/* ---------------- RAIL-VOERTUIG UPDATE (verkeer + politie, tweebaans) ---------------- */
 function updateRailCar(c, dt, isPolice) {
   c.pos += c.dir * c.speed * dt;
-  // Wereldgrenzen: keer om
-  if (c.pos < ROAD_W/2 + 10) { c.pos = ROAD_W/2 + 10; c.dir = 1; }
-  if (c.pos > WORLD_SIZE - ROAD_W/2 - 10) { c.pos = WORLD_SIZE - ROAD_W/2 - 10; c.dir = -1; }
+  // Wereldgrenzen: keer om (en wissel naar de bijbehorende rijstrook)
+  if (c.pos < ROAD_W/2 + 10) { c.pos = ROAD_W/2 + 10; c.dir = 1; c.fixed = c.road + laneOffset(c.axis, c.dir); }
+  if (c.pos > WORLD_SIZE - ROAD_W/2 - 10) { c.pos = WORLD_SIZE - ROAD_W/2 - 10; c.dir = -1; c.fixed = c.road + laneOffset(c.axis, c.dir); }
 
   const onBand = cellInfo(c.pos).onRoad;
   if (onBand && !c.wasOnRoad) {
@@ -630,17 +670,15 @@ function updateRailCar(c, dt, isPolice) {
 }
 
 function attemptTurn(c, isPolice) {
-  const crossIdx = cellInfo(c.pos).idx;
-  const crossCoord = roadLineCoord(Math.min(GRID_N, Math.max(0, crossIdx + (c.dir>0?1:0) - (c.dir>0?0:0))));
-  // Simpele aanpak: crossCoord = dichtstbijzijnde roadline t.o.v. c.pos
   const nearestLine = Math.round((c.pos - ROAD_W/2) / CELL);
   const lineCoord = roadLineCoord(Math.max(0, Math.min(GRID_N, nearestLine)));
 
-  const straightOption = { axis:c.axis, fixed:c.fixed, pos:c.pos, dir:c.dir };
+  const straightOption = { axis:c.axis, road:c.road, pos:c.pos, dir:c.dir };
   const newAxis = c.axis === 'x' ? 'y' : 'x';
-  const turnPos = { x: c.axis==='x'?c.pos:c.fixed, y: c.axis==='x'?c.fixed:c.pos };
-  const optA = { axis:newAxis, fixed: lineCoord, pos: (newAxis==='x'? turnPos.x : turnPos.y), dir:1 };
-  const optB = { axis:newAxis, fixed: lineCoord, pos: (newAxis==='x'? turnPos.x : turnPos.y), dir:-1 };
+  const worldPos = c.axis==='x' ? {x:c.pos,y:c.fixed} : {x:c.fixed,y:c.pos};
+  const posOnNewAxis = newAxis==='x' ? worldPos.x : worldPos.y;
+  const optA = { axis:newAxis, road: lineCoord, pos: posOnNewAxis, dir:1 };
+  const optB = { axis:newAxis, road: lineCoord, pos: posOnNewAxis, dir:-1 };
   const options = [straightOption, optA, optB];
 
   let chosen;
@@ -652,7 +690,8 @@ function attemptTurn(c, isPolice) {
     if (Math.random() < cfg.interceptChance) {
       let best = options[0], bestD = Infinity;
       for (const opt of options) {
-        const p = opt.axis==='x' ? {x:opt.pos,y:opt.fixed} : {x:opt.fixed,y:opt.pos};
+        const f = opt.road + laneOffset(opt.axis, opt.dir);
+        const p = opt.axis==='x' ? {x:opt.pos,y:f} : {x:f,y:opt.pos};
         const d = dist(p.x,p.y,targetX,targetY);
         if (d < bestD) { bestD = d; best = opt; }
       }
@@ -664,7 +703,8 @@ function attemptTurn(c, isPolice) {
     // Normaal verkeer: meestal rechtdoor, soms afslaan
     chosen = Math.random() < 0.32 ? options[1+Math.floor(Math.random()*2)] : options[0];
   }
-  c.axis = chosen.axis; c.fixed = chosen.fixed; c.pos = chosen.pos; c.dir = chosen.dir;
+  c.axis = chosen.axis; c.road = chosen.road; c.pos = chosen.pos; c.dir = chosen.dir;
+  c.fixed = c.road + laneOffset(c.axis, c.dir);
 }
 
 /* ---------------- COIN SPAWN ---------------- */
@@ -697,19 +737,23 @@ function update(dt) {
   const handling = world.car.handling;
   const braking = input.brake;
   const steerActive = Math.abs(steer) > 0.3;
-  world.isDrifting = braking && steerActive && world.speed > 60;
+  const wantsDrift = braking && steerActive;
+  world.isDrifting = wantsDrift;
 
-  const turnRate = (world.isDrifting ? 3.4 : 2.0) * handling * (world.isDrifting ? world.car.drift : 1);
+  const turnRate = (world.isDrifting ? 3.8 : 2.0) * handling * (world.isDrifting ? world.car.drift : 1);
   world.faceAngle += steer * turnRate * dt;
 
   const grip = world.isDrifting ? 0.045 : 0.22;
   const diff = normalizeAngle(world.faceAngle - world.moveAngle);
   world.moveAngle += diff * Math.min(1, grip * dt * 60);
 
-  const targetSpeed = braking ? world.baseSpeed*0.32 : world.baseSpeed;
-  const accelRate = braking ? 4.5 : 2.2;
+  // Remmen zet de auto uiteindelijk volledig stil. Rem+sturen houdt net genoeg
+  // vaart aan om een scherpe drift-manoeuvre te kunnen maken, ook bijna stilstaand.
+  const targetSpeed = braking ? (wantsDrift ? Math.max(world.baseSpeed*0.26, 55) : 0) : world.baseSpeed;
+  const accelRate = braking ? 3.4 : 2.2;
   world.speed += (targetSpeed - world.speed) * Math.min(1, accelRate*dt);
   world.speed = Math.max(0, world.speed);
+  if (braking && !wantsDrift && world.speed < 4) world.speed = 0;
 
   const vx = Math.sin(world.moveAngle) * world.speed;
   const vy = -Math.cos(world.moveAngle) * world.speed;
@@ -901,6 +945,15 @@ function drawCity(camX, camY) {
   for (const ry of world.city.roadsY) {
     ctx.fillRect(-camX-50, ry-ROAD_W/2-camY, WORLD_SIZE+100, ROAD_W);
   }
+  // Rijstrook-scheidingslijn (tweebaans) in het midden van elke weg
+  ctx.strokeStyle = 'rgba(255,220,80,0.85)'; ctx.lineWidth = 3; ctx.setLineDash([14,10]);
+  for (const rx of world.city.roadsX) {
+    ctx.beginPath(); ctx.moveTo(rx-camX, -camY-50); ctx.lineTo(rx-camX, -camY+WORLD_SIZE+50); ctx.stroke();
+  }
+  for (const ry of world.city.roadsY) {
+    ctx.beginPath(); ctx.moveTo(-camX-50, ry-camY); ctx.lineTo(-camX+WORLD_SIZE+50, ry-camY); ctx.stroke();
+  }
+  ctx.setLineDash([]);
 
   // Blokken (gebouwen/parken/lots)
   for (let i=0;i<GRID_N;i++) {
