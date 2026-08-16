@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Getaway - Escape Run</title>
 <style>
-  /* ===== Basis reset ===== */
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color: transparent; user-select:none; }
   html, body {
     width:100%; height:100%; overflow:hidden; background:#111;
@@ -17,10 +16,7 @@
     display:flex; align-items:center; justify-content:center;
     background:#0a0a0a;
   }
-  canvas {
-    display:block; background:#3d8b40;
-    touch-action:none;
-  }
+  canvas { display:block; background:#4b8f3c; touch-action:none; }
 
   /* ===== HUD ===== */
   #hud {
@@ -28,7 +24,6 @@
     display:flex; justify-content:space-between; align-items:flex-start;
     pointer-events:none; font-weight:bold; color:#fff; text-shadow:0 2px 4px rgba(0,0,0,.6);
   }
-  #hud .box { pointer-events:none; }
   #moneyDisplay { font-size:22px; color:#ffe066; }
   #bankDisplay { font-size:13px; color:#ccc; margin-top:2px; }
   #heatBox { text-align:right; }
@@ -37,28 +32,41 @@
   .heatBar { width:16px; height:8px; background:#444; border-radius:2px; }
   .heatBar.on { background:#ff3b30; box-shadow:0 0 6px #ff3b30; }
   #multiplierDisplay { font-size:14px; color:#66ff99; margin-top:4px; text-align:right;}
+  #driftDisplay { font-size:13px; color:#4ad6ff; margin-top:4px; text-align:right; min-height:16px; }
 
-  /* ===== Touch controls ===== */
-  #touchZone {
-    position:absolute; bottom:0; left:0; width:100%; height:35%;
-    display:flex; z-index:5;
+  /* ===== Controls ===== */
+  #controls {
+    position:absolute; bottom:0; left:0; width:100%; z-index:6;
+    display:flex; justify-content:space-between; align-items:flex-end; padding:18px;
+    pointer-events:none;
   }
-  #touchLeft, #touchRight {
-    flex:1; display:flex; align-items:center; justify-content:center;
-    opacity:0;
+  #steerGroup { display:flex; gap:14px; pointer-events:auto; }
+  .ctrlBtn {
+    width:76px; height:76px; border-radius:50%;
+    background:rgba(20,20,20,0.55); border:3px solid rgba(255,255,255,0.35);
+    display:flex; align-items:center; justify-content:center; font-size:32px; color:#fff;
+    -webkit-user-select:none;
   }
+  .ctrlBtn.active { background:rgba(255,204,51,0.55); border-color:#ffcc33; }
+  #brakeBtn {
+    width:86px; height:86px; border-radius:50%;
+    background:rgba(180,30,20,0.55); border:3px solid rgba(255,120,100,0.5);
+    display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:800; color:#fff;
+    pointer-events:auto; text-align:center; line-height:1.1;
+  }
+  #brakeBtn.active { background:rgba(255,60,40,0.85); border-color:#fff; }
 
   /* ===== Overlays ===== */
   .overlay {
     position:absolute; top:0; left:0; width:100%; height:100%;
     background:rgba(0,0,0,0.82); color:#fff; display:flex; flex-direction:column;
     align-items:center; justify-content:center; text-align:center; z-index:20;
-    padding:20px;
+    padding:20px; overflow-y:auto;
   }
   .hidden { display:none !important; }
   .title { font-size:34px; font-weight:900; color:#ffe066; margin-bottom:6px; letter-spacing:1px;
     text-shadow: 0 0 20px rgba(255,224,102,0.5); }
-  .subtitle { font-size:14px; color:#aaa; margin-bottom:24px; }
+  .subtitle { font-size:14px; color:#aaa; margin-bottom:20px; }
   .bigBtn {
     background:linear-gradient(180deg,#ffcc33,#ff9900); color:#2b1800; border:none;
     font-size:20px; font-weight:800; padding:16px 40px; border-radius:14px;
@@ -74,7 +82,6 @@
   .statsBox .new { color:#66ff99; font-weight:700; }
   .row { display:flex; justify-content:space-between; gap:20px; }
 
-  /* Car select */
   #carGrid {
     display:flex; flex-wrap:wrap; gap:10px; justify-content:center; max-width:420px; margin:14px 0;
     max-height:38vh; overflow-y:auto; padding:4px;
@@ -101,7 +108,7 @@
   }
 
   #securingWrap {
-    position:absolute; top:16%; left:50%; transform:translateX(-50%);
+    position:absolute; top:14%; left:50%; transform:translateX(-50%);
     text-align:center; color:#fff; z-index:15; pointer-events:none; display:none;
   }
   #securingWrap.show { display:block; }
@@ -109,6 +116,7 @@
   #securingNum { font-size:44px; font-weight:900; color:#fff; text-shadow:0 2px 8px rgba(0,0,0,.7); }
   #securingBarWrap { width:180px; height:10px; background:rgba(255,255,255,0.2); border-radius:6px; margin:6px auto 0; overflow:hidden;}
   #securingBar { height:100%; width:0%; background:#66ff99; }
+  #securingHint { font-size:11px; color:#ffcc66; margin-top:6px; text-shadow:0 2px 4px rgba(0,0,0,.6); }
 
   #floatTextLayer { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:12; overflow:hidden;}
   .floatText {
@@ -130,7 +138,6 @@
 <div id="gameContainer">
   <canvas id="gameCanvas"></canvas>
 
-  <!-- HUD tijdens spel -->
   <div id="hud" class="hidden">
     <div class="box">
       <div id="moneyDisplay">💰 $0</div>
@@ -146,28 +153,29 @@
         <div class="heatBar" id="hb5"></div>
       </div>
       <div id="multiplierDisplay">🔥 x1</div>
+      <div id="driftDisplay"></div>
     </div>
   </div>
+
   <button id="pauseBtn" class="hidden">⏸</button>
-  <div id="pauseOverlay" class="overlay hidden">
-    <div class="title" style="font-size:28px;">⏸ GEPAUZEERD</div>
-    <button class="bigBtn" id="resumeBtn">▶ VERDER</button>
-    <button class="smallBtn" id="pauseQuitBtn">STOP RUN (geld kwijt)</button>
-  </div>
 
   <div id="securingWrap">
     <div id="securingLabel">SECURING LOOT...</div>
     <div id="securingNum">5</div>
     <div id="securingBarWrap"><div id="securingBar"></div></div>
+    <div id="securingHint">Blijf op de parkeerplek staan!</div>
   </div>
 
   <div id="floatTextLayer"></div>
   <div id="screenFlash"></div>
 
-  <!-- Touch besturing -->
-  <div id="touchZone">
-    <div id="touchLeft"></div>
-    <div id="touchRight"></div>
+  <!-- Besturing: links/rechts sturen + rem (rem+sturen = drift) -->
+  <div id="controls">
+    <div id="steerGroup">
+      <div class="ctrlBtn" id="leftBtn">⬅️</div>
+      <div class="ctrlBtn" id="rightBtn">➡️</div>
+    </div>
+    <div id="brakeBtn">🛑<br>REM</div>
   </div>
 
   <button id="muteBtn">🔊</button>
@@ -175,11 +183,11 @@
   <!-- Hoofdmenu -->
   <div id="menuOverlay" class="overlay">
     <div class="title">🚗💨 GETAWAY</div>
-    <div class="subtitle">Vlucht. Verzamel. Stel veilig. Herhaal.</div>
+    <div class="subtitle">Vlucht door de stad. Verzamel. Stel veilig. Herhaal.</div>
     <div class="statsBox" id="menuStats"></div>
     <button class="bigBtn" id="startBtn">▶ START RUN</button>
     <button class="smallBtn" id="garageBtn">🚙 Garage</button>
-    <div class="subtitle" style="margin-top:18px;">Stuur: sleep links/rechts op het scherm<br>(desktop: pijltjestoetsen / A-D)</div>
+    <div class="subtitle" style="margin-top:18px;">⬅️➡️ sturen · 🛑 remmen<br>Rem + sturen = DRIFT<br>(desktop: pijltjes/A-D, spatie = rem)</div>
   </div>
 
   <!-- Garage -->
@@ -197,41 +205,42 @@
     <button class="bigBtn" id="retryBtn">🔁 OPNIEUW</button>
     <button class="smallBtn" id="menuBtn">MENU</button>
   </div>
+
+  <!-- Pauze -->
+  <div id="pauseOverlay" class="overlay hidden">
+    <div class="title" style="font-size:28px;">⏸ GEPAUZEERD</div>
+    <button class="bigBtn" id="resumeBtn">▶ VERDER</button>
+    <button class="smallBtn" id="pauseQuitBtn">STOP RUN (geld kwijt)</button>
+  </div>
 </div>
 
 <script>
 /* =========================================================================
-   GETAWAY - simpele 2D endless getaway game
+   GETAWAY - 2D top-down open-stad getaway game
    Alles in één bestand: HTML + CSS + JS. Geen dependencies.
    ========================================================================= */
 
-/* ---------------- SETUP CANVAS ---------------- */
+/* ---------------- CANVAS ---------------- */
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
-
-function resizeCanvas() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-}
+function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
-
-// Voorkom scrollen/zoomen tijdens spelen
 document.addEventListener('touchmove', e => e.preventDefault(), { passive:false });
 document.addEventListener('gesturestart', e => e.preventDefault());
 
-/* ---------------- SAVE DATA (localStorage) ---------------- */
-const SAVE_KEY = 'getaway_save_v1';
+/* ---------------- SAVE DATA ---------------- */
+const SAVE_KEY = 'getaway_save_v2';
 
 const CARS = [
-  { id:'sedan',    name:'Sedan',       emoji:'🚗', price:0,    speed:1.0, handling:1.0, toughness:1.0 },
-  { id:'taxi',     name:'Taxi',        emoji:'🚕', price:500,  speed:1.03, handling:1.0, toughness:0.95 },
-  { id:'bus',      name:'Bus',         emoji:'🚌', price:1200, speed:0.85, handling:0.8, toughness:1.4 },
-  { id:'race',     name:'Raceauto',    emoji:'🏎️', price:2000, speed:1.2,  handling:1.15, toughness:0.75 },
-  { id:'monster',  name:'Monstertruck',emoji:'🚙', price:2500, speed:0.95, handling:0.85, toughness:1.5 },
-  { id:'ambulance',name:'Ambulance',   emoji:'🚑', price:1600, speed:1.05, handling:0.95, toughness:1.15 },
-  { id:'police',   name:'Politieauto', emoji:'🚓', price:3500, speed:1.1,  handling:1.05, toughness:1.1 },
-  { id:'clown',    name:'Clownwagen',  emoji:'🤡', price:4000, speed:1.0,  handling:1.25, toughness:0.8 },
+  { id:'sedan',    name:'Sedan',       emoji:'🚗', price:0,    speed:1.0,  handling:1.0,  toughness:1.0, drift:1.0 },
+  { id:'taxi',     name:'Taxi',        emoji:'🚕', price:500,  speed:1.04, handling:1.0,  toughness:0.95, drift:1.0 },
+  { id:'bus',      name:'Bus',         emoji:'🚌', price:1200, speed:0.85, handling:0.8,  toughness:1.4, drift:0.75 },
+  { id:'race',     name:'Raceauto',    emoji:'🏎️', price:2000, speed:1.2,  handling:1.15, toughness:0.75, drift:1.25 },
+  { id:'monster',  name:'Monstertruck',emoji:'🚙', price:2500, speed:0.95, handling:0.85, toughness:1.5, drift:0.9 },
+  { id:'ambulance',name:'Ambulance',   emoji:'🚑', price:1600, speed:1.05, handling:0.95, toughness:1.15, drift:1.0 },
+  { id:'police',   name:'Politieauto', emoji:'🚓', price:3500, speed:1.1,  handling:1.05, toughness:1.1, drift:1.1 },
+  { id:'clown',    name:'Clownwagen',  emoji:'🤡', price:4000, speed:1.0,  handling:1.25, toughness:0.8, drift:1.3 },
 ];
 
 function defaultSave() {
@@ -240,63 +249,39 @@ function defaultSave() {
     ownedCars: ['sedan'],
     selectedCar: 'sedan',
     highScore: {
-      distance: 0,
-      heat: 1,
-      runMoney: 0,
-      securedMoney: 0,
-      runsPlayed: 0,
-      safehouseEscapes: 0,
-      multiplier: 1
+      distance: 0, heat: 1, runMoney: 0, securedMoney: 0,
+      runsPlayed: 0, safehouseEscapes: 0, multiplier: 1, driftScore: 0
     },
     muted: false
   };
 }
-
-let save = loadSave();
-
 function loadSave() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return defaultSave();
     const parsed = JSON.parse(raw);
-    // Merge met defaults zodat missende velden niet crashen
     const def = defaultSave();
-    return Object.assign(def, parsed, {
-      highScore: Object.assign(def.highScore, parsed.highScore || {})
-    });
-  } catch (e) {
-    console.warn('Save data corrupt, reset naar default.', e);
-    return defaultSave();
-  }
+    return Object.assign(def, parsed, { highScore: Object.assign(def.highScore, parsed.highScore || {}) });
+  } catch (e) { console.warn('Save data corrupt, reset.', e); return defaultSave(); }
 }
-
+let save = loadSave();
 function persistSave() {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
-  } catch (e) {
-    console.warn('Kon niet opslaan naar localStorage', e);
-  }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
+  catch (e) { console.warn('Kon niet opslaan', e); }
 }
 
-/* ---------------- SIMPELE AUDIO (Web Audio API) ---------------- */
+/* ---------------- AUDIO ---------------- */
 let audioCtx = null;
 function ensureAudio() {
-  if (!audioCtx) {
-    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
-    catch(e) { audioCtx = null; }
-  }
+  if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) { audioCtx = null; } }
 }
 function beep(freq, duration, type='sine', vol=0.15, delay=0) {
   if (save.muted || !audioCtx) return;
   const t0 = audioCtx.currentTime + delay;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, t0);
-  gain.gain.setValueAtTime(vol, t0);
-  gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
-  osc.connect(gain); gain.connect(audioCtx.destination);
-  osc.start(t0); osc.stop(t0 + duration);
+  const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+  osc.type = type; osc.frequency.setValueAtTime(freq, t0);
+  gain.gain.setValueAtTime(vol, t0); gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+  osc.connect(gain); gain.connect(audioCtx.destination); osc.start(t0); osc.stop(t0 + duration);
 }
 const sfx = {
   coin: () => beep(880, 0.08, 'square', 0.08),
@@ -304,9 +289,10 @@ const sfx = {
   siren: () => { beep(700, 0.15, 'sine', 0.05); beep(500, 0.15, 'sine', 0.05, 0.15); },
   secured: () => { beep(523,0.12,'sine',0.15); beep(659,0.12,'sine',0.15,0.12); beep(784,0.2,'sine',0.15,0.24); },
   gameover: () => { beep(300,0.3,'sawtooth',0.2); beep(200,0.4,'sawtooth',0.2,0.15); },
-  tick: () => beep(440, 0.06, 'square', 0.08)
+  tick: () => beep(440, 0.06, 'square', 0.08),
+  drift: () => beep(220, 0.05, 'sawtooth', 0.04),
+  driftBonus: () => { beep(660,0.1,'triangle',0.12); beep(880,0.12,'triangle',0.12,0.08); }
 };
-
 document.getElementById('muteBtn').addEventListener('click', () => {
   save.muted = !save.muted;
   document.getElementById('muteBtn').textContent = save.muted ? '🔇' : '🔊';
@@ -318,102 +304,180 @@ document.getElementById('muteBtn').textContent = save.muted ? '🔇' : '🔊';
 const GAME_STATE = { MENU:'menu', GARAGE:'garage', PLAYING:'playing', SECURING:'securing', GAMEOVER:'gameover', PAUSED:'paused' };
 let state = GAME_STATE.MENU;
 let stateBeforePause = GAME_STATE.PLAYING;
+let world = null;
+let menuRoadOffset = 0;
 
-let world = null; // wordt gevuld bij startRun()
-let menuRoadOffset = 0; // animeert de weg op de achtergrond in menu/garage/gameover
+/* ---------------- STAD / GRID CONFIG ---------------- */
+const GRID_N = 5;          // aantal blokken per richting
+const BLOCK = 240;         // grootte van een blok (gebouw/park/lot)
+const ROAD_W = 96;         // wegbreedte
+const CELL = BLOCK + ROAD_W;
+const WORLD_SIZE = GRID_N * CELL + ROAD_W;
 
-/* ---------------- WERELD / ENTITEITEN ---------------- */
-const LANE_COUNT = 3;
-const ROAD_MARGIN = 0.12; // % van breedte aan elke kant (gras)
+function cellInfo(coord) {
+  let idx = Math.floor(coord / CELL);
+  const local = coord - idx * CELL;
+  return { idx, onRoad: local < ROAD_W };
+}
+function isInsideBuilding(x, y) {
+  const cx = cellInfo(x), cy = cellInfo(y);
+  if (cx.onRoad || cy.onRoad) return false;
+  if (cx.idx < 0 || cx.idx >= GRID_N || cy.idx < 0 || cy.idx >= GRID_N) return false;
+  const blk = world.city.blocks[cx.idx][cy.idx];
+  return blk && blk.type === 'building';
+}
+function roadLineCoord(idx) { return ROAD_W/2 + idx*CELL; }
 
-function roadBounds() {
-  const w = canvas.width;
-  return { left: w*ROAD_MARGIN, right: w*(1-ROAD_MARGIN), width: w*(1-2*ROAD_MARGIN) };
+function buildCity() {
+  const blocks = [];
+  const blockTypes = ['building','building','building','park','lot'];
+  for (let i=0; i<GRID_N; i++) {
+    const col = [];
+    for (let j=0; j<GRID_N; j++) {
+      const x0 = i*CELL + ROAD_W, x1 = (i+1)*CELL;
+      const y0 = j*CELL + ROAD_W, y1 = (j+1)*CELL;
+      const type = blockTypes[Math.floor(Math.random()*blockTypes.length)];
+      const hue = 15 + Math.random()*30;
+      col.push({
+        x0,y0,x1,y1, type,
+        color: type==='building' ? `hsl(${20+Math.random()*20},18%,${28+Math.random()*14}%)`
+             : type==='park' ? `hsl(110,35%,${30+Math.random()*10}%)`
+             : `hsl(0,0%,${35+Math.random()*8}%)`,
+        roofColor: `hsl(${hue},25%,20%)`
+      });
+    }
+    blocks.push(col);
+  }
+  const roadsX = []; const roadsY = [];
+  for (let i=0;i<=GRID_N;i++) { roadsX.push(roadLineCoord(i)); roadsY.push(roadLineCoord(i)); }
+  return { blocks, roadsX, roadsY };
 }
 
-function createWorld() {
-  const car = CARS.find(c => c.id === save.selectedCar) || CARS[0];
-  return {
-    car: car,
-    playerX: canvas.width/2,
-    playerY: canvas.height*0.72,
-    playerVX: 0,
-    steerInput: 0, // -1..1
-    baseSpeed: 4.4 * car.speed,
-    distance: 0,
-    runMoney: 0,
-    heat: 1,
-    heatProgress: 0,
-    multiplier: 1,
-    obstacles: [],
-    coins: [],
-    police: [],
-    safehouse: null,
-    nextSafehouseDistance: 900 + Math.random()*400,
-    spawnTimer: 0,
-    coinTimer: 0,
-    shake: 0,
-    particles: [],
-    roadOffset: 0,
-    securingTimer: 0,
-    securingActive: false,
-    invulnAfterHitTimer: 0,
-    elapsed: 0,
-    crashCooldown: 0
+function pickNewSafehouse(exclude) {
+  let i,j;
+  do {
+    i = Math.floor(Math.random()*GRID_N);
+    j = Math.floor(Math.random()*GRID_N);
+  } while (exclude && exclude.i===i && exclude.j===j);
+  const blk = world.city.blocks[i][j];
+  blk.type = 'lot'; // safehouse-terrein is open/berijdbaar
+  blk.color = 'hsl(48,45%,32%)';
+  const cx = (blk.x0+blk.x1)/2;
+  const cy = (blk.y0+blk.y1)/2;
+  const pw = 96, ph = 70;
+  world.safehouse = {
+    i, j, blk,
+    parkSpot: { x0: cx-pw/2, y0: cy-ph/2, x1: cx+pw/2, y1: cy+ph/2 },
+    cx, cy, reached:false
   };
 }
 
-/* ---------------- INPUT ---------------- */
-const input = { left:false, right:false, dragging:false, dragStartX:0 };
+/* ---------------- WERELD / PLAYER ---------------- */
+function createWorld() {
+  const car = CARS.find(c => c.id === save.selectedCar) || CARS[0];
+  const city = buildCity();
+  const startX = roadLineCoord(Math.floor(GRID_N/2));
+  const startY = roadLineCoord(Math.floor(GRID_N/2));
+  const w = {
+    car, city,
+    x: startX, y: startY,
+    faceAngle: 0, moveAngle: 0, speed: 0,
+    baseSpeed: 205 * car.speed,
+    distance: 0, runMoney: 0, heat: 1, heatProgress: 0, multiplier: 1,
+    traffic: [], police: [],
+    safehouse: null,
+    coins: [], particles: [], skidMarks: [],
+    shake: 0, elapsed: 0, crashCooldown: 0,
+    driftTime: 0, isDrifting: false,
+    coinTimer: 0,
+    securingTimer: 0, _lastTick: 0
+  };
+  return w;
+}
 
-// Toetsenbord (desktop)
+function randomRoadPoint() {
+  // Kiest random punt ergens op het wegennet
+  const vertical = Math.random() < 0.5;
+  if (vertical) {
+    const i = Math.floor(Math.random()*(GRID_N+1));
+    return { x: roadLineCoord(i), y: ROAD_W/2 + Math.random()*(WORLD_SIZE-ROAD_W) };
+  } else {
+    const j = Math.floor(Math.random()*(GRID_N+1));
+    return { x: ROAD_W/2 + Math.random()*(WORLD_SIZE-ROAD_W), y: roadLineCoord(j) };
+  }
+}
+
+function spawnTrafficCar() {
+  const p = randomRoadPoint();
+  const axis = Math.random()<0.5 ? 'x' : 'y';
+  const emojis = ['🚗','🚙','🚕','🚌'];
+  return {
+    axis, fixed: axis==='x' ? p.y : p.x, pos: axis==='x' ? p.x : p.y,
+    dir: Math.random()<0.5?1:-1, speed: 70+Math.random()*40,
+    emoji: emojis[Math.floor(Math.random()*emojis.length)],
+    wasOnRoad: true
+  };
+}
+
+function spawnPolice(nearPlayer) {
+  const cfg = HEAT_CONFIG[world.heat];
+  world.police = [];
+  for (let k=0; k<cfg.policeCount; k++) {
+    let p;
+    if (nearPlayer && Math.random() < 0.5) {
+      // Verschijn ergens vóór/naast de speler, op een dichtbije weg
+      const i = Math.max(0, Math.min(GRID_N, cellInfo(world.x).idx + (Math.random()<0.5?-2:2)));
+      const j = Math.max(0, Math.min(GRID_N, cellInfo(world.y).idx + (Math.random()<0.5?-2:2)));
+      p = { x: roadLineCoord(Math.min(GRID_N,Math.max(0,i))), y: roadLineCoord(Math.min(GRID_N,Math.max(0,j))) };
+    } else {
+      p = randomRoadPoint();
+    }
+    const axis = Math.random()<0.5 ? 'x' : 'y';
+    world.police.push({
+      axis, fixed: axis==='x' ? p.y : p.x, pos: axis==='x' ? p.x : p.y,
+      dir: Math.random()<0.5?1:-1, speed: 96*cfg.policeSpeedMul,
+      wasOnRoad: true, closeTimer: 0
+    });
+  }
+}
+
+/* ---------------- HEAT CONFIG ---------------- */
+const HEAT_CONFIG = {
+  1: { policeCount:1, policeSpeedMul:1.0,  moneyMul:1,   interceptChance:0.25 },
+  2: { policeCount:2, policeSpeedMul:1.08, moneyMul:1.5, interceptChance:0.45 },
+  3: { policeCount:2, policeSpeedMul:1.16, moneyMul:2,   interceptChance:0.65 },
+  4: { policeCount:3, policeSpeedMul:1.26, moneyMul:2.8, interceptChance:0.8 },
+  5: { policeCount:4, policeSpeedMul:1.36, moneyMul:4,   interceptChance:0.95 }
+};
+
+/* ---------------- INPUT ---------------- */
+const input = { left:false, right:false, brake:false };
+
+function bindHoldButton(elId, onDown, onUp) {
+  const node = document.getElementById(elId);
+  const down = e => { e.preventDefault(); ensureAudio(); onDown(); node.classList.add('active'); };
+  const up = e => { onUp(); node.classList.remove('active'); };
+  node.addEventListener('pointerdown', down);
+  node.addEventListener('pointerup', up);
+  node.addEventListener('pointerleave', up);
+  node.addEventListener('pointercancel', up);
+}
+bindHoldButton('leftBtn', () => input.left=true, () => input.left=false);
+bindHoldButton('rightBtn', () => input.right=true, () => input.right=false);
+bindHoldButton('brakeBtn', () => input.brake=true, () => input.brake=false);
+
 window.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft' || e.key.toLowerCase()==='a') input.left = true;
   if (e.key === 'ArrowRight' || e.key.toLowerCase()==='d') input.right = true;
+  if (e.key === ' ' || e.key === 'ArrowDown' || e.key.toLowerCase()==='s') input.brake = true;
 });
 window.addEventListener('keyup', e => {
   if (e.key === 'ArrowLeft' || e.key.toLowerCase()==='a') input.left = false;
   if (e.key === 'ArrowRight' || e.key.toLowerCase()==='d') input.right = false;
+  if (e.key === ' ' || e.key === 'ArrowDown' || e.key.toLowerCase()==='s') input.brake = false;
 });
 
-// Touch: sleep overal op het canvas om te sturen (relatief aan startpositie)
-let touchSteer = 0;
-function handleTouchStart(x) {
-  input.dragging = true;
-  input.dragStartX = x;
-}
-function handleTouchMove(x) {
-  if (!input.dragging) return;
-  const dx = x - input.dragStartX;
-  touchSteer = Math.max(-1, Math.min(1, dx / 60));
-}
-function handleTouchEnd() {
-  input.dragging = false;
-  touchSteer = 0;
-}
-canvas.addEventListener('touchstart', e => {
-  ensureAudio();
-  handleTouchStart(e.touches[0].clientX);
-}, { passive:true });
-canvas.addEventListener('touchmove', e => {
-  handleTouchMove(e.touches[0].clientX);
-}, { passive:true });
-canvas.addEventListener('touchend', () => handleTouchEnd());
-canvas.addEventListener('touchcancel', () => handleTouchEnd());
-
-// Muis (desktop test)
-let mouseDown = false;
-canvas.addEventListener('mousedown', e => { ensureAudio(); mouseDown = true; handleTouchStart(e.clientX); });
-window.addEventListener('mousemove', e => { if (mouseDown) handleTouchMove(e.clientX); });
-window.addEventListener('mouseup', () => { mouseDown = false; handleTouchEnd(); });
-
-function getSteerValue() {
-  let s = 0;
-  if (input.left) s -= 1;
-  if (input.right) s += 1;
-  if (touchSteer !== 0) s = touchSteer;
-  return Math.max(-1, Math.min(1, s));
-}
+function getSteer() { let s=0; if(input.left) s-=1; if(input.right) s+=1; return s; }
 
 /* ---------------- UI HELPERS ---------------- */
 const el = id => document.getElementById(id);
@@ -422,28 +486,19 @@ function showOverlay(id) {
   if (id) el(id).classList.remove('hidden');
 }
 function fmtMoney(n) { return '$' + Math.floor(n).toLocaleString('nl-NL'); }
-
 function spawnFloatText(text, x, y, color) {
   const layer = el('floatTextLayer');
   const d = document.createElement('div');
-  d.className = 'floatText';
-  d.textContent = text;
-  d.style.left = x + 'px';
-  d.style.top = y + 'px';
+  d.className = 'floatText'; d.textContent = text;
+  d.style.left = x + 'px'; d.style.top = y + 'px';
   if (color) d.style.color = color;
   layer.appendChild(d);
   setTimeout(() => d.remove(), 1000);
 }
-
 function flashScreen(color) {
   const f = el('screenFlash');
-  f.style.background = color || '#fff';
-  f.style.transition = 'none';
-  f.style.opacity = '0.6';
-  requestAnimationFrame(() => {
-    f.style.transition = 'opacity 0.4s';
-    f.style.opacity = '0';
-  });
+  f.style.background = color || '#fff'; f.style.transition = 'none'; f.style.opacity = '0.6';
+  requestAnimationFrame(() => { f.style.transition = 'opacity 0.4s'; f.style.opacity = '0'; });
 }
 
 /* ---------------- MENU STATS ---------------- */
@@ -462,8 +517,7 @@ function renderMenuStats() {
 /* ---------------- GARAGE ---------------- */
 function renderGarage() {
   el('garageBank').textContent = Math.floor(save.bankMoney).toLocaleString('nl-NL');
-  const grid = el('carGrid');
-  grid.innerHTML = '';
+  const grid = el('carGrid'); grid.innerHTML = '';
   CARS.forEach(car => {
     const owned = save.ownedCars.includes(car.id);
     const selected = save.selectedCar === car.id;
@@ -475,16 +529,10 @@ function renderGarage() {
       <div class="carPrice">${owned ? (selected ? '✔ Actief' : 'Bezit') : fmtMoney(car.price)}</div>
     `;
     card.addEventListener('click', () => {
-      if (owned) {
-        save.selectedCar = car.id;
-        persistSave();
-        renderGarage();
-      } else if (save.bankMoney >= car.price) {
-        save.bankMoney -= car.price;
-        save.ownedCars.push(car.id);
-        save.selectedCar = car.id;
-        persistSave();
-        renderGarage();
+      if (owned) { save.selectedCar = car.id; persistSave(); renderGarage(); }
+      else if (save.bankMoney >= car.price) {
+        save.bankMoney -= car.price; save.ownedCars.push(car.id); save.selectedCar = car.id;
+        persistSave(); renderGarage();
       } else {
         spawnFloatText('Niet genoeg geld!', window.innerWidth/2 - 40, window.innerHeight/2, '#ff6b4a');
       }
@@ -492,21 +540,10 @@ function renderGarage() {
     grid.appendChild(card);
   });
 }
-
 el('garageBtn').addEventListener('click', () => { state = GAME_STATE.GARAGE; showOverlay('garageOverlay'); renderGarage(); });
 el('garageBackBtn').addEventListener('click', () => { state = GAME_STATE.MENU; showOverlay('menuOverlay'); renderMenuStats(); });
 
-/* ---------------- HEAT CONFIG ---------------- */
-// Elke heat-level heeft eigen politie aantal/snelheid en obstakel-frequentie
-const HEAT_CONFIG = {
-  1: { policeCount:1, policeSpeedMul:1.0,  obstacleRate:0.010, moneyMul:1 },
-  2: { policeCount:1, policeSpeedMul:1.08, obstacleRate:0.014, moneyMul:1.5 },
-  3: { policeCount:2, policeSpeedMul:1.15, obstacleRate:0.018, moneyMul:2 },
-  4: { policeCount:2, policeSpeedMul:1.25, obstacleRate:0.024, moneyMul:2.8 },
-  5: { policeCount:3, policeSpeedMul:1.35, obstacleRate:0.03,  moneyMul:4 }
-};
-
-/* ---------------- START / RESET RUN ---------------- */
+/* ---------------- START / RESET ---------------- */
 function startRun() {
   ensureAudio();
   world = createWorld();
@@ -515,40 +552,26 @@ function startRun() {
   el('hud').classList.remove('hidden');
   el('pauseBtn').classList.remove('hidden');
   el('pauseOverlay').classList.add('hidden');
-  spawnPolice();
+  world.traffic = [];
+  for (let i=0;i<16;i++) world.traffic.push(spawnTrafficCar());
+  spawnPolice(false);
+  pickNewSafehouse(null);
   updateHUD();
 }
+el('startBtn').addEventListener('click', startRun);
+el('retryBtn').addEventListener('click', startRun);
+el('menuBtn').addEventListener('click', () => { state = GAME_STATE.MENU; showOverlay('menuOverlay'); renderMenuStats(); });
 
 el('pauseBtn').addEventListener('click', () => {
   if (state === GAME_STATE.PLAYING || state === GAME_STATE.SECURING) {
-    stateBeforePause = state;
-    state = GAME_STATE.PAUSED;
+    stateBeforePause = state; state = GAME_STATE.PAUSED;
     el('pauseOverlay').classList.remove('hidden');
   }
 });
 el('resumeBtn').addEventListener('click', () => {
-  state = stateBeforePause;
-  el('pauseOverlay').classList.add('hidden');
-  lastTime = performance.now();
+  state = stateBeforePause; el('pauseOverlay').classList.add('hidden'); lastTime = performance.now();
 });
-el('pauseQuitBtn').addEventListener('click', () => {
-  el('pauseOverlay').classList.add('hidden');
-  endRun('crash');
-});
-
-function spawnPolice() {
-  const cfg = HEAT_CONFIG[world.heat];
-  world.police = [];
-  const b = roadBounds();
-  for (let i=0; i<cfg.policeCount; i++) {
-    world.police.push({
-      x: b.left + b.width * (0.3 + Math.random()*0.4),
-      y: canvas.height + 100 + i*90,
-      vx: 0,
-      closeTimer: 0
-    });
-  }
-}
+el('pauseQuitBtn').addEventListener('click', () => { el('pauseOverlay').classList.add('hidden'); endRun('crash'); });
 
 /* ---------------- GAME OVER ---------------- */
 function endRun(reason) {
@@ -556,249 +579,254 @@ function endRun(reason) {
   el('hud').classList.add('hidden');
   el('pauseBtn').classList.add('hidden');
   el('securingWrap').classList.remove('show');
-
   sfx.gameover();
 
   const lostMoney = world.runMoney;
   const hs = save.highScore;
-  let improved = [];
-
-  if (world.distance > hs.distance) { hs.distance = world.distance; improved.push('afstand'); }
-  if (world.heat > hs.heat) { hs.heat = world.heat; improved.push('heat'); }
-  if (world.runMoney > hs.runMoney) { hs.runMoney = world.runMoney; }
-  if (world.multiplier > (hs.multiplier||1)) { hs.multiplier = world.multiplier; }
+  if (world.distance > hs.distance) hs.distance = world.distance;
+  if (world.heat > hs.heat) hs.heat = world.heat;
+  if (world.runMoney > hs.runMoney) hs.runMoney = world.runMoney;
+  if (world.multiplier > (hs.multiplier||1)) hs.multiplier = world.multiplier;
   hs.runsPlayed += 1;
-
   persistSave();
 
   el('gameOverTitle').textContent = reason === 'crash' ? '💥 CRASHED' : '🚨 BUSTED';
   el('gameOverStats').innerHTML = `
     <div class="row"><span>Verloren geld</span><span style="color:#ff6b4a;">${fmtMoney(lostMoney)}</span></div>
-    <div class="row"><span>Afstand</span><span>${Math.floor(world.distance)}m ${world.distance>=hs.distance && improved.includes('afstand') ? '<span class=\"new\">NIEUW!</span>':''}</span></div>
+    <div class="row"><span>Afstand</span><span>${Math.floor(world.distance)}m</span></div>
     <div class="row"><span>Heat bereikt</span><span>${world.heat}</span></div>
     <div class="row"><span>Bank Money</span><span>${fmtMoney(save.bankMoney)}</span></div>
   `;
   showOverlay('gameOverOverlay');
 }
 
-el('retryBtn').addEventListener('click', startRun);
-el('menuBtn').addEventListener('click', () => { state = GAME_STATE.MENU; showOverlay('menuOverlay'); renderMenuStats(); });
-el('startBtn').addEventListener('click', startRun);
-
-/* ---------------- UPDATE HUD ---------------- */
+/* ---------------- HUD ---------------- */
 function updateHUD() {
   el('moneyDisplay').textContent = '💰 ' + fmtMoney(world.runMoney);
   el('bankDisplay').textContent = 'Bank: ' + fmtMoney(save.bankMoney);
   el('heatLabel').textContent = '🚨 HEAT ' + world.heat;
   el('multiplierDisplay').textContent = '🔥 x' + world.multiplier;
-  for (let i=1;i<=5;i++) {
-    el('hb'+i).classList.toggle('on', i <= world.heat);
-  }
-}
-
-/* ---------------- SPAWNERS ---------------- */
-function spawnObstacle() {
-  const b = roadBounds();
-  const x = b.left + Math.random() * b.width;
-  world.obstacles.push({
-    x, y: -60, w: 46, h: 46,
-    type: Math.random() < 0.5 ? 'cone' : 'barrel'
-  });
-}
-
-function spawnCoin() {
-  const b = roadBounds();
-  const x = b.left + Math.random() * b.width;
-  world.coins.push({ x, y:-40, r:14, spin:0 });
-}
-
-function maybeSpawnSafehouse() {
-  if (world.safehouse) return;
-  if (world.distance >= world.nextSafehouseDistance) {
-    const b = roadBounds();
-    world.safehouse = {
-      x: b.left + b.width*(0.2+Math.random()*0.6),
-      y: -80, w: 70, h: 70, reached:false
-    };
-  }
+  for (let i=1;i<=5;i++) el('hb'+i).classList.toggle('on', i <= world.heat);
+  el('driftDisplay').textContent = world.isDrifting ? '🏎️💨 DRIFT!' : '';
 }
 
 /* ---------------- COLLISION HELPERS ---------------- */
-function circleRectHit(cx, cy, cr, rx, ry, rw, rh) {
-  const closestX = Math.max(rx-rw/2, Math.min(cx, rx+rw/2));
-  const closestY = Math.max(ry-rh/2, Math.min(cy, ry+rh/2));
-  const dx = cx - closestX, dy = cy - closestY;
-  return (dx*dx + dy*dy) < cr*cr;
-}
-function rectRectHit(ax,ay,aw,ah, bx,by,bw,bh) {
-  return Math.abs(ax-bx) < (aw+bw)/2 && Math.abs(ay-by) < (ah+bh)/2;
+function dist(x1,y1,x2,y2){ return Math.hypot(x1-x2,y1-y2); }
+function normalizeAngle(a){ while(a>Math.PI)a-=Math.PI*2; while(a<-Math.PI)a+=Math.PI*2; return a; }
+function carWorldPos(c){ return c.axis==='x' ? {x:c.pos,y:c.fixed} : {x:c.fixed,y:c.pos}; }
+
+/* ---------------- RAIL-VOERTUIG UPDATE (verkeer + politie) ---------------- */
+function updateRailCar(c, dt, isPolice) {
+  c.pos += c.dir * c.speed * dt;
+  // Wereldgrenzen: keer om
+  if (c.pos < ROAD_W/2 + 10) { c.pos = ROAD_W/2 + 10; c.dir = 1; }
+  if (c.pos > WORLD_SIZE - ROAD_W/2 - 10) { c.pos = WORLD_SIZE - ROAD_W/2 - 10; c.dir = -1; }
+
+  const onBand = cellInfo(c.pos).onRoad;
+  if (onBand && !c.wasOnRoad) {
+    attemptTurn(c, isPolice);
+  }
+  c.wasOnRoad = onBand;
 }
 
-/* ---------------- PARTICLES ---------------- */
-function spawnParticles(x, y, color, count=14) {
-  for (let i=0;i<count;i++) {
-    const angle = Math.random()*Math.PI*2;
-    const speed = 1.5 + Math.random()*4;
-    world.particles.push({
-      x, y, vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed,
-      life: 1, color, size: 2+Math.random()*4
-    });
+function attemptTurn(c, isPolice) {
+  const crossIdx = cellInfo(c.pos).idx;
+  const crossCoord = roadLineCoord(Math.min(GRID_N, Math.max(0, crossIdx + (c.dir>0?1:0) - (c.dir>0?0:0))));
+  // Simpele aanpak: crossCoord = dichtstbijzijnde roadline t.o.v. c.pos
+  const nearestLine = Math.round((c.pos - ROAD_W/2) / CELL);
+  const lineCoord = roadLineCoord(Math.max(0, Math.min(GRID_N, nearestLine)));
+
+  const straightOption = { axis:c.axis, fixed:c.fixed, pos:c.pos, dir:c.dir };
+  const newAxis = c.axis === 'x' ? 'y' : 'x';
+  const turnPos = { x: c.axis==='x'?c.pos:c.fixed, y: c.axis==='x'?c.fixed:c.pos };
+  const optA = { axis:newAxis, fixed: lineCoord, pos: (newAxis==='x'? turnPos.x : turnPos.y), dir:1 };
+  const optB = { axis:newAxis, fixed: lineCoord, pos: (newAxis==='x'? turnPos.x : turnPos.y), dir:-1 };
+  const options = [straightOption, optA, optB];
+
+  let chosen;
+  if (isPolice && world) {
+    const cfg = HEAT_CONFIG[world.heat];
+    const lookahead = 1.4;
+    const targetX = world.x + Math.sin(world.moveAngle)*world.speed*lookahead;
+    const targetY = world.y - Math.cos(world.moveAngle)*world.speed*lookahead;
+    if (Math.random() < cfg.interceptChance) {
+      let best = options[0], bestD = Infinity;
+      for (const opt of options) {
+        const p = opt.axis==='x' ? {x:opt.pos,y:opt.fixed} : {x:opt.fixed,y:opt.pos};
+        const d = dist(p.x,p.y,targetX,targetY);
+        if (d < bestD) { bestD = d; best = opt; }
+      }
+      chosen = best;
+    } else {
+      chosen = options[Math.floor(Math.random()*options.length)];
+    }
+  } else {
+    // Normaal verkeer: meestal rechtdoor, soms afslaan
+    chosen = Math.random() < 0.32 ? options[1+Math.floor(Math.random()*2)] : options[0];
+  }
+  c.axis = chosen.axis; c.fixed = chosen.fixed; c.pos = chosen.pos; c.dir = chosen.dir;
+}
+
+/* ---------------- COIN SPAWN ---------------- */
+function spawnCoinNearPlayer() {
+  for (let attempt=0; attempt<6; attempt++) {
+    const ang = Math.random()*Math.PI*2;
+    const r = 260 + Math.random()*420;
+    const x = world.x + Math.cos(ang)*r;
+    const y = world.y + Math.sin(ang)*r;
+    if (x<40||y<40||x>WORLD_SIZE-40||y>WORLD_SIZE-40) continue;
+    const cx = cellInfo(x), cy = cellInfo(y);
+    if (cx.onRoad || cy.onRoad) { world.coins.push({x,y,r:14,spin:0}); return; }
   }
 }
 
-/* ---------------- MAIN UPDATE LOOP ---------------- */
+/* ---------------- MAIN UPDATE ---------------- */
 let lastTime = performance.now();
 
 function update(dt) {
   if (state !== GAME_STATE.PLAYING && state !== GAME_STATE.SECURING) {
-    menuRoadOffset = (menuRoadOffset + 90*dt) % 80;
+    menuRoadOffset = (menuRoadOffset + 60*dt) % 80;
     return;
   }
 
-  const b = roadBounds();
+  const cfgHeat = HEAT_CONFIG[world.heat];
   world.elapsed += dt;
 
-  // ---- Speler sturen ----
-  const steer = getSteerValue();
+  /* ---- Speler besturing: rijden, remmen, driften ---- */
+  const steer = getSteer();
   const handling = world.car.handling;
-  world.playerVX += steer * 0.9 * handling;
-  world.playerVX *= 0.86; // demping
-  world.playerX += world.playerVX * dt * 60;
+  const braking = input.brake;
+  const steerActive = Math.abs(steer) > 0.3;
+  world.isDrifting = braking && steerActive && world.speed > 60;
 
-  // Speler binnen de weg houden
-  const halfCar = 24;
-  if (world.playerX < b.left + halfCar) { world.playerX = b.left + halfCar; world.playerVX = 0; }
-  if (world.playerX > b.right - halfCar) { world.playerX = b.right - halfCar; world.playerVX = 0; }
+  const turnRate = (world.isDrifting ? 3.4 : 2.0) * handling * (world.isDrifting ? world.car.drift : 1);
+  world.faceAngle += steer * turnRate * dt;
 
-  // ---- Voortgang / snelheid ----
-  const speed = world.baseSpeed * dt * 60;
-  world.distance += speed * 0.05;
-  world.roadOffset = (world.roadOffset + speed) % 80;
+  const grip = world.isDrifting ? 0.045 : 0.22;
+  const diff = normalizeAngle(world.faceAngle - world.moveAngle);
+  world.moveAngle += diff * Math.min(1, grip * dt * 60);
 
-  // ---- Heat progressie ----
+  const targetSpeed = braking ? world.baseSpeed*0.32 : world.baseSpeed;
+  const accelRate = braking ? 4.5 : 2.2;
+  world.speed += (targetSpeed - world.speed) * Math.min(1, accelRate*dt);
+  world.speed = Math.max(0, world.speed);
+
+  const vx = Math.sin(world.moveAngle) * world.speed;
+  const vy = -Math.cos(world.moveAngle) * world.speed;
+  let nx = world.x + vx*dt;
+  let ny = world.y + vy*dt;
+  nx = Math.max(30, Math.min(WORLD_SIZE-30, nx));
+  ny = Math.max(30, Math.min(WORLD_SIZE-30, ny));
+
+  if (world.crashCooldown <= 0 && isInsideBuilding(nx, ny)) {
+    handleCrash(false);
+  } else {
+    world.x = nx; world.y = ny;
+  }
+
+  if (world.isDrifting) {
+    world.driftTime += dt;
+    if (Math.random()<0.6) world.skidMarks.push({x:world.x - Math.sin(world.moveAngle)*10, y:world.y + Math.cos(world.moveAngle)*10, life:1});
+    if (Math.random()<0.3) sfx.drift();
+  } else if (world.driftTime > 0) {
+    if (world.driftTime > 0.45) {
+      const bonus = Math.floor(world.driftTime * 45 * world.multiplier);
+      world.runMoney += bonus;
+      spawnFloatText('DRIFT +' + bonus, world.x - canvas_camX() - 20, world.y - canvas_camY() - 40, '#4ad6ff');
+      sfx.driftBonus();
+      const hs = save.highScore;
+      if (world.driftTime > (hs.driftScore||0)) hs.driftScore = world.driftTime;
+    }
+    world.driftTime = 0;
+  }
+
+  world.distance += Math.hypot(vx,vy) * dt * 0.06;
+
+  /* ---- Heat progressie ---- */
   world.heatProgress += dt;
-  const heatThreshold = 22; // seconden per heat-level (ongeveer, wordt iets langer bij hogere heat)
+  const heatThreshold = 22;
   if (world.heatProgress > heatThreshold + world.heat*3 && world.heat < 5) {
-    world.heat++;
-    world.heatProgress = 0;
-    spawnPolice();
+    world.heat++; world.heatProgress = 0;
+    spawnPolice(true);
     sfx.siren();
     spawnFloatText('HEAT ' + world.heat + '!', canvas.width/2-40, canvas.height*0.3, '#ff5c4a');
   }
   world.multiplier = Math.min(5, 1 + Math.floor(world.distance / 500));
 
-  const cfg = HEAT_CONFIG[world.heat];
-
-  // ---- Spawn obstakels ----
-  world.spawnTimer += dt;
-  if (world.spawnTimer > (1/(cfg.obstacleRate*60))) {
-    world.spawnTimer = 0;
-    if (Math.random() < 0.85) spawnObstacle();
-  }
-
-  // ---- Spawn coins ----
+  /* ---- Coins ---- */
   world.coinTimer += dt;
-  if (world.coinTimer > 0.55) {
-    world.coinTimer = 0;
-    if (Math.random() < 0.8) spawnCoin();
-  }
-
-  // ---- Safehouse spawn check ----
-  if (state === GAME_STATE.PLAYING) maybeSpawnSafehouse();
-
-  // ---- Update obstakels ----
-  for (let i=world.obstacles.length-1;i>=0;i--) {
-    const o = world.obstacles[i];
-    o.y += speed;
-    if (o.y > canvas.height + 80) { world.obstacles.splice(i,1); continue; }
-    if (world.crashCooldown <= 0 && rectRectHit(world.playerX, world.playerY, 40, 60, o.x, o.y, o.w, o.h)) {
-      handleCrash();
-    }
-  }
-
-  // ---- Update coins ----
+  if (world.coinTimer > 0.45 && world.coins.length < 46) { world.coinTimer = 0; spawnCoinNearPlayer(); }
   for (let i=world.coins.length-1;i>=0;i--) {
     const c = world.coins[i];
-    c.y += speed;
     c.spin += dt*6;
-    if (c.y > canvas.height + 60) { world.coins.splice(i,1); continue; }
-    if (circleRectHit(c.x, c.y, c.r+12, world.playerX, world.playerY, 40, 60)) {
+    if (dist(c.x,c.y,world.x,world.y) > 1400) { world.coins.splice(i,1); continue; }
+    if (dist(c.x,c.y,world.x,world.y) < 34) {
       const gain = Math.floor((10 + Math.random()*15) * world.multiplier);
       world.runMoney += gain;
-      spawnFloatText('+' + gain, world.playerX - 10, world.playerY - 30, '#ffe066');
+      spawnFloatText('+' + gain, world.x - canvas_camX() - 10, world.y - canvas_camY() - 30, '#ffe066');
       sfx.coin();
       world.coins.splice(i,1);
       updateHUD();
     }
   }
 
-  // ---- Update safehouse ----
-  if (world.safehouse) {
-    const sh = world.safehouse;
-    sh.y += speed;
-    if (sh.y > canvas.height + 120) {
-      world.safehouse = null;
-      world.nextSafehouseDistance = world.distance + 900 + Math.random()*500;
-    } else if (!sh.reached && state === GAME_STATE.PLAYING &&
-               rectRectHit(world.playerX, world.playerY, 40, 60, sh.x, sh.y, sh.w, sh.h)) {
-      sh.reached = true;
-      startSecuring();
-    }
+  /* ---- Verkeer ---- */
+  for (const t of world.traffic) {
+    updateRailCar(t, dt, false);
+    const p = carWorldPos(t);
+    if (world.crashCooldown <= 0 && dist(p.x,p.y,world.x,world.y) < 40) handleCrash(true);
+    // Respawn ver weg voertuigen dichter bij speler zodat er altijd verkeer is
+    if (dist(p.x,p.y,world.x,world.y) > 1500) Object.assign(t, spawnTrafficCar());
   }
 
-  // ---- Securing timer ----
-  if (state === GAME_STATE.SECURING) {
-    world.securingTimer -= dt;
-    const secLeft = Math.max(0, world.securingTimer);
-    el('securingNum').textContent = Math.ceil(secLeft);
-    el('securingBar').style.width = (100 - (secLeft/5)*100) + '%';
-    if (Math.ceil(secLeft) !== world._lastTick) {
-      world._lastTick = Math.ceil(secLeft);
-      if (secLeft > 0) sfx.tick();
-    }
-    // Nog steeds obstakels/politie kunnen busten tijdens securing!
-    if (world.securingTimer <= 0) {
-      completeSecuring();
-    }
-  }
-
-  // ---- Update politie ----
+  /* ---- Politie: onderscheppen ---- */
   for (const p of world.police) {
-    // Politie probeert achter de speler te blijven en dichterbij te komen
-    const targetX = world.playerX + (Math.random()-0.5)*20;
-    const dx = targetX - p.x;
-    p.vx += Math.sign(dx) * 0.15 * cfg.policeSpeedMul;
-    p.vx *= 0.9;
-    p.x += p.vx * dt * 60;
-    p.x = Math.max(b.left+20, Math.min(b.right-20, p.x));
-
-    // Politie blijft achter speler op het scherm, komt geleidelijk dichterbij
-    const desiredY = world.playerY + 90;
-    p.y += (desiredY - p.y) * 0.02 * cfg.policeSpeedMul + speed*0.4;
-    if (p.y > canvas.height + 150) p.y = canvas.height + 150;
-
-    // Dichtbij-check -> busted
-    const distToPlayer = Math.hypot(p.x-world.playerX, p.y-world.playerY);
-    if (distToPlayer < 46) {
+    updateRailCar(p, dt, true);
+    const pos = carWorldPos(p);
+    const d = dist(pos.x,pos.y,world.x,world.y);
+    if (d < 46) {
       p.closeTimer += dt;
-      if (p.closeTimer > 0.9) {
-        handleBusted();
-        break;
-      }
+      if (p.closeTimer > 0.9) { handleBusted(); break; }
     } else {
       p.closeTimer = Math.max(0, p.closeTimer - dt*2);
     }
   }
 
-  // ---- Particles ----
-  for (let i=world.particles.length-1;i>=0;i--) {
-    const pt = world.particles[i];
-    pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.15;
-    pt.life -= dt*1.6;
-    if (pt.life <= 0) world.particles.splice(i,1);
+  /* ---- Safehouse & parkeren ---- */
+  if (world.safehouse) {
+    const sh = world.safehouse;
+    const ps = sh.parkSpot;
+    const inSpot = world.x > ps.x0 && world.x < ps.x1 && world.y > ps.y0 && world.y < ps.y1;
+    if (state === GAME_STATE.PLAYING && inSpot && world.speed < 70 && !sh.reached) {
+      sh.reached = true;
+      startSecuring();
+    }
+    if (state === GAME_STATE.SECURING) {
+      if (!inSpot) {
+        cancelSecuring();
+      } else {
+        world.securingTimer -= dt;
+        const secLeft = Math.max(0, world.securingTimer);
+        el('securingNum').textContent = Math.ceil(secLeft);
+        el('securingBar').style.width = (100 - (secLeft/5)*100) + '%';
+        if (Math.ceil(secLeft) !== world._lastTick) { world._lastTick = Math.ceil(secLeft); if (secLeft>0) sfx.tick(); }
+        if (world.securingTimer <= 0) completeSecuring();
+      }
+    }
   }
 
-  // ---- Screen shake decay ----
+  /* ---- Particles & skidmarks ---- */
+  for (let i=world.particles.length-1;i>=0;i--) {
+    const pt = world.particles[i];
+    pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.15; pt.life -= dt*1.6;
+    if (pt.life <= 0) world.particles.splice(i,1);
+  }
+  for (let i=world.skidMarks.length-1;i>=0;i--) {
+    world.skidMarks[i].life -= dt*0.4;
+    if (world.skidMarks[i].life <= 0) world.skidMarks.splice(i,1);
+  }
+  if (world.skidMarks.length > 260) world.skidMarks.splice(0, world.skidMarks.length-260);
+
   if (world.shake > 0) world.shake = Math.max(0, world.shake - dt*3);
   if (world.crashCooldown > 0) world.crashCooldown -= dt;
 
@@ -807,12 +835,16 @@ function update(dt) {
 
 function startSecuring() {
   state = GAME_STATE.SECURING;
-  world.securingTimer = 5;
-  world._lastTick = 5;
+  world.securingTimer = 5; world._lastTick = 5;
   el('securingWrap').classList.add('show');
   el('securingBar').style.width = '0%';
 }
-
+function cancelSecuring() {
+  el('securingWrap').classList.remove('show');
+  spawnFloatText('Verlaten...', canvas.width/2-40, canvas.height*0.32, '#ff9955');
+  world.safehouse.reached = false;
+  state = GAME_STATE.PLAYING;
+}
 function completeSecuring() {
   el('securingWrap').classList.remove('show');
   const secured = world.runMoney;
@@ -823,138 +855,142 @@ function completeSecuring() {
   persistSave();
   spawnFloatText('💰 LOOT SECURED! +' + fmtMoney(secured), canvas.width/2-90, canvas.height*0.32, '#66ff99');
   sfx.secured();
-  world.safehouse = null;
-  world.nextSafehouseDistance = world.distance + 900 + Math.random()*500;
+  pickNewSafehouse({i:world.safehouse.i, j:world.safehouse.j});
   state = GAME_STATE.PLAYING;
   updateHUD();
 }
 
-function handleCrash() {
+function handleCrash(withOther) {
   if (world.crashCooldown > 0) return;
-  world.crashCooldown = 2;
+  world.crashCooldown = 1.6;
   const toughness = world.car.toughness;
   world.shake = 1.4;
-  spawnParticles(world.playerX, world.playerY, '#ff6b4a', 18);
+  spawnParticles(world.x, world.y, '#ff6b4a', 18);
   flashScreen('rgba(255,80,60,0.5)');
   sfx.crash();
-  // Kans op direct game-over hangt af van toughness van de auto
-  if (Math.random() < 0.75 / toughness) {
-    endRun('crash');
-  } else {
-    spawnFloatText('CRASH!', world.playerX-30, world.playerY-40, '#ff6b4a');
-  }
+  if (Math.random() < 0.7 / toughness) endRun('crash');
+  else spawnFloatText('CRASH!', canvas.width/2-30, canvas.height*0.35, '#ff6b4a');
 }
-
 function handleBusted() {
-  spawnParticles(world.playerX, world.playerY, '#4aa3ff', 16);
+  spawnParticles(world.x, world.y, '#4aa3ff', 16);
   flashScreen('rgba(60,120,255,0.5)');
   endRun('busted');
 }
-
-/* ---------------- DRAW ---------------- */
-function drawRoad() {
-  const b = roadBounds();
-  // Gras
-  ctx.fillStyle = '#3d8b40';
-  ctx.fillRect(0,0,canvas.width, canvas.height);
-  // Weg
-  ctx.fillStyle = '#454545';
-  ctx.fillRect(b.left, 0, b.width, canvas.height);
-  // Weg randen
-  ctx.fillStyle = '#f2f2f2';
-  ctx.fillRect(b.left-4, 0, 4, canvas.height);
-  ctx.fillRect(b.right, 0, 4, canvas.height);
-  // Rijstrepen (bewegend voor gevoel van snelheid)
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-  ctx.lineWidth = 5;
-  ctx.setLineDash([28, 26]);
-  ctx.lineDashOffset = -(world ? world.roadOffset : (menuRoadOffset));
-  const laneW = b.width / LANE_COUNT;
-  for (let i=1;i<LANE_COUNT;i++) {
-    const x = b.left + laneW*i;
-    ctx.beginPath();
-    ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height);
-    ctx.stroke();
+function spawnParticles(x, y, color, count=14) {
+  for (let i=0;i<count;i++) {
+    const angle = Math.random()*Math.PI*2, speed = 1.5+Math.random()*4;
+    world.particles.push({ x, y, vx:Math.cos(angle)*speed, vy:Math.sin(angle)*speed, life:1, color, size:2+Math.random()*4 });
   }
-  ctx.setLineDash([]);
 }
 
-function drawCarShape(x, y, emoji, size, angle) {
-  ctx.save();
-  ctx.translate(x, y);
-  if (angle) ctx.rotate(angle);
-  ctx.font = size + 'px serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+/* ---------------- CAMERA ---------------- */
+function canvas_camX() { return (world ? world.x : 0) - canvas.width/2; }
+function canvas_camY() { return (world ? world.y : 0) - canvas.height/2; }
+
+/* ---------------- DRAW ---------------- */
+function drawCity(camX, camY) {
+  ctx.fillStyle = '#4b8f3c';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  if (!world) return;
+
+  // Wegen
+  ctx.fillStyle = '#454545';
+  for (const rx of world.city.roadsX) {
+    ctx.fillRect(rx-ROAD_W/2-camX, -camY-50, ROAD_W, WORLD_SIZE+100);
+  }
+  for (const ry of world.city.roadsY) {
+    ctx.fillRect(-camX-50, ry-ROAD_W/2-camY, WORLD_SIZE+100, ROAD_W);
+  }
+
+  // Blokken (gebouwen/parken/lots)
+  for (let i=0;i<GRID_N;i++) {
+    for (let j=0;j<GRID_N;j++) {
+      const b = world.city.blocks[i][j];
+      const sx = b.x0-camX, sy = b.y0-camY, w = b.x1-b.x0, h = b.y1-b.y0;
+      if (sx+w<0||sy+h<0||sx>canvas.width||sy>canvas.height) continue;
+      ctx.fillStyle = b.color;
+      ctx.fillRect(sx,sy,w,h);
+      if (b.type==='building') {
+        ctx.fillStyle = b.roofColor;
+        ctx.fillRect(sx+8,sy+8,w-16,h-16);
+      } else if (b.type==='park') {
+        ctx.font = '22px serif'; ctx.textAlign='center';
+        for (let k=0;k<3;k++) ctx.fillText('🌳', sx+w*(0.25+k*0.25), sy+h*0.5);
+      } else if (b.type==='lot') {
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth=2; ctx.setLineDash([6,6]);
+        ctx.strokeRect(sx+10,sy+10,w-20,h-20); ctx.setLineDash([]);
+      }
+    }
+  }
+
+  // Safehouse markering
+  if (world.safehouse) {
+    const ps = world.safehouse.parkSpot;
+    const sx=(ps.x0+ps.x1)/2-camX, sy=(ps.y0+ps.y1)/2-camY;
+    ctx.strokeStyle = world.safehouse.reached ? '#66ff99' : '#ffe066';
+    ctx.lineWidth = 3; ctx.setLineDash([8,6]);
+    ctx.strokeRect(ps.x0-camX, ps.y0-camY, ps.x1-ps.x0, ps.y1-ps.y0);
+    ctx.setLineDash([]);
+    ctx.font='bold 13px Arial'; ctx.textAlign='center'; ctx.fillStyle='#ffe066';
+    ctx.shadowColor='#000'; ctx.shadowBlur=4;
+    ctx.fillText('🏠 SAFEHOUSE', sx, ps.y0-camY-14);
+    ctx.shadowBlur=0;
+    ctx.font='30px serif'; ctx.fillText('🅿️', sx, sy+10);
+  }
+
+  // Skidmarks
+  for (const s of world.skidMarks) {
+    ctx.globalAlpha = Math.max(0, s.life*0.5);
+    ctx.fillStyle = '#1a1a1a';
+    ctx.beginPath(); ctx.arc(s.x-camX, s.y-camY, 3, 0, Math.PI*2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawEmojiCar(x, y, emoji, size, angle) {
+  ctx.save(); ctx.translate(x,y); ctx.rotate(angle);
+  ctx.font = size + 'px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
   ctx.fillText(emoji, 0, 2);
   ctx.restore();
+}
+function railCarAngle(c) {
+  if (c.axis==='x') return c.dir>0 ? Math.PI/2 : -Math.PI/2;
+  return c.dir>0 ? Math.PI : 0;
 }
 
 function draw() {
   ctx.save();
   if (world && world.shake > 0) {
-    const sx = (Math.random()-0.5) * world.shake * 12;
-    const sy = (Math.random()-0.5) * world.shake * 12;
-    ctx.translate(sx, sy);
+    ctx.translate((Math.random()-0.5)*world.shake*12, (Math.random()-0.5)*world.shake*12);
   }
-
-  drawRoad();
+  const camX = canvas_camX(), camY = canvas_camY();
+  drawCity(camX, camY);
 
   if (world) {
-    // Safehouse
-    if (world.safehouse) {
-      const sh = world.safehouse;
-      ctx.save();
-      ctx.font = 'bold 13px Arial';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffe066';
-      ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
-      ctx.fillText('🏠 SAFEHOUSE', sh.x, sh.y - 44);
-      ctx.shadowBlur = 0;
-      drawCarShape(sh.x, sh.y, '🏠', 60, 0);
-      // glow ring
-      ctx.strokeStyle = sh.reached ? '#66ff99' : '#ffe066';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(sh.x, sh.y, 46, 0, Math.PI*2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Obstakels
-    for (const o of world.obstacles) {
-      drawCarShape(o.x, o.y, o.type === 'cone' ? '🚧' : '🛢️', 40, 0);
-    }
-
-    // Coins
     for (const c of world.coins) {
-      ctx.save();
-      ctx.translate(c.x, c.y);
-      ctx.font = '26px serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.save(); ctx.translate(c.x-camX, c.y-camY);
+      ctx.font='24px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
       ctx.fillText('🪙', 0, Math.sin(c.spin)*3);
       ctx.restore();
     }
-
-    // Politie
-    for (const p of world.police) {
-      drawCarShape(p.x, p.y, '🚓', 42, 0);
+    for (const t of world.traffic) {
+      const p = carWorldPos(t);
+      drawEmojiCar(p.x-camX, p.y-camY, t.emoji, 32, railCarAngle(t));
     }
+    for (const p of world.police) {
+      const pos = carWorldPos(p);
+      drawEmojiCar(pos.x-camX, pos.y-camY, '🚓', 34, railCarAngle(p));
+    }
+    drawEmojiCar(world.x-camX, world.y-camY, world.car.emoji, 40, world.faceAngle);
 
-    // Speler
-    const tilt = Math.max(-0.35, Math.min(0.35, -world.playerVX * 0.12));
-    drawCarShape(world.playerX, world.playerY, world.car.emoji, 46, tilt);
-
-    // Particles
     for (const pt of world.particles) {
-      ctx.globalAlpha = Math.max(0, pt.life);
-      ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI*2);
-      ctx.fill();
+      ctx.globalAlpha = Math.max(0, pt.life); ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(pt.x-camX, pt.y-camY, pt.size, 0, Math.PI*2); ctx.fill();
       ctx.globalAlpha = 1;
     }
+  } else {
+    // Kleine idle animatie in menu: dummy auto op de weg
+    drawEmojiCar(canvas.width/2, canvas.height*0.72, '🚗', 40, 0);
   }
 
   ctx.restore();
