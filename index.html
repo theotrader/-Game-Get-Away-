@@ -113,6 +113,21 @@
     font-size:15px; display:flex; align-items:center; justify-content:center; cursor:pointer;
   }
 
+  #pursuitLabel {
+    position:absolute; top:64px; left:50%; transform:translateX(-50%); z-index:16;
+    font-weight:900; font-size:16px; padding:6px 16px; border-radius:20px;
+    text-shadow:0 2px 4px rgba(0,0,0,.7); pointer-events:none; white-space:nowrap;
+  }
+  #pursuitLabel.pursuitActive { color:#fff; background:rgba(220,30,20,0.55); animation:pursuitPulse 0.6s infinite; }
+  #pursuitLabel.pursuitLost { color:#dfe8ff; background:rgba(40,40,60,0.55); }
+  @keyframes pursuitPulse { 0%,100%{ transform:translateX(-50%) scale(1); } 50%{ transform:translateX(-50%) scale(1.06); } }
+
+  #skipIntroBtn {
+    position:absolute; top:14px; left:14px; z-index:30; background:rgba(0,0,0,0.5);
+    border:1px solid #777; color:#fff; border-radius:10px; padding:8px 14px; font-size:13px; font-weight:700;
+    cursor:pointer;
+  }
+
   #securingWrap {
     position:absolute; top:14%; left:50%; transform:translateX(-50%);
     text-align:center; color:#fff; z-index:15; pointer-events:none; display:none;
@@ -164,6 +179,8 @@
   </div>
 
   <button id="pauseBtn" class="hidden">⏸</button>
+  <div id="pursuitLabel" class="hidden"></div>
+  <button id="skipIntroBtn" class="hidden">SKIP ▶</button>
 
   <div id="securingWrap">
     <div id="securingLabel">SECURING LOOT...</div>
@@ -308,11 +325,12 @@ document.getElementById('muteBtn').addEventListener('click', () => {
 document.getElementById('muteBtn').textContent = save.muted ? '🔇' : '🔊';
 
 /* ---------------- GAME STATE ---------------- */
-const GAME_STATE = { MENU:'menu', GARAGE:'garage', PLAYING:'playing', SECURING:'securing', GAMEOVER:'gameover', PAUSED:'paused' };
+const GAME_STATE = { MENU:'menu', GARAGE:'garage', INTRO:'intro', PLAYING:'playing', SECURING:'securing', GAMEOVER:'gameover', PAUSED:'paused' };
 let state = GAME_STATE.MENU;
 let stateBeforePause = GAME_STATE.PLAYING;
 let world = null;
 let menuRoadOffset = 0;
+const INTRO_DURATION = 4.2;
 
 /* ---------------- STAD / GRID CONFIG ---------------- */
 const GRID_N = 5;          // aantal blokken per richting
@@ -341,20 +359,33 @@ function laneOffset(axis, dir) { return axis==='x' ? LANE_OFFSET*dir : -LANE_OFF
 function buildCity() {
   const blocks = [];
   const blockTypes = ['building','building','building','park','lot'];
+  const houseSubtypes = ['house','house','apartment','shop'];
   for (let i=0; i<GRID_N; i++) {
     const col = [];
     for (let j=0; j<GRID_N; j++) {
       const x0 = i*CELL + ROAD_W, x1 = (i+1)*CELL;
       const y0 = j*CELL + ROAD_W, y1 = (j+1)*CELL;
       const type = blockTypes[Math.floor(Math.random()*blockTypes.length)];
-      const hue = 15 + Math.random()*30;
-      col.push({
-        x0,y0,x1,y1, type,
-        color: type==='building' ? `hsl(${20+Math.random()*20},18%,${28+Math.random()*14}%)`
-             : type==='park' ? `hsl(110,35%,${30+Math.random()*10}%)`
-             : `hsl(0,0%,${35+Math.random()*8}%)`,
-        roofColor: `hsl(${hue},25%,20%)`
-      });
+      const w = x1-x0, h = y1-y0;
+      const block = { x0,y0,x1,y1, type };
+      if (type === 'building') {
+        block.subtype = houseSubtypes[Math.floor(Math.random()*houseSubtypes.length)];
+        block.wallColor = `hsl(${20+Math.random()*25},30%,${38+Math.random()*10}%)`;
+        block.roofColor = `hsl(${5+Math.random()*20},40%,${24+Math.random()*8}%)`;
+      } else if (type === 'park') {
+        block.groundColor = `hsl(100,32%,${32+Math.random()*8}%)`;
+        block.trees = [];
+        const treeCount = 5 + Math.floor(Math.random()*4);
+        for (let k=0;k<treeCount;k++) block.trees.push({ dx: 10+Math.random()*(w-20), dy: 10+Math.random()*(h-20), emoji: Math.random()<0.75?'🌳':'🌲' });
+        block.bench = { dx: w*0.5, dy: h*0.5 };
+      } else { // lot
+        block.groundColor = `hsl(210,4%,${40+Math.random()*6}%)`;
+        block.parkedCars = [];
+        const carCount = 3 + Math.floor(Math.random()*3);
+        const carEmojis = ['🚗','🚙','🚕'];
+        for (let k=0;k<carCount;k++) block.parkedCars.push({ dx: 16+Math.random()*(w-32), dy: 16+Math.random()*(h-32), emoji: carEmojis[Math.floor(Math.random()*carEmojis.length)], rot: Math.random()<0.5?0:Math.PI/2 });
+      }
+      col.push(block);
     }
     blocks.push(col);
   }
@@ -371,7 +402,9 @@ function pickNewSafehouse(exclude) {
   } while (exclude && exclude.i===i && exclude.j===j);
   const blk = world.city.blocks[i][j];
   blk.type = 'lot'; // safehouse-terrein is open/berijdbaar
-  blk.color = 'hsl(48,45%,32%)';
+  blk.subtype = 'safehouseLot';
+  blk.groundColor = 'hsl(48,35%,30%)';
+  blk.parkedCars = [];
   const cx = (blk.x0+blk.x1)/2;
   const cy = (blk.y0+blk.y1)/2;
   const pw = 96, ph = 70;
@@ -400,7 +433,9 @@ function createWorld() {
     shake: 0, elapsed: 0, crashCooldown: 0,
     driftTime: 0, isDrifting: false,
     coinTimer: 0,
-    securingTimer: 0, _lastTick: 0
+    securingTimer: 0, _lastTick: 0,
+    introT: 0, introSirenPlayed: false,
+    pursuitActive: false, sirenTimer: 0, sirenToggle: false
   };
   return w;
 }
@@ -434,7 +469,7 @@ function spawnPolice(nearPlayer) {
   const cfg = HEAT_CONFIG[world.heat];
   world.police = [];
   for (let k=0; k<cfg.policeCount; k++) {
-    let axis, road, pos;
+    let axis, road, pos, startsPursuing = false;
     if (nearPlayer && Math.random() < 0.5) {
       // Verschijn ergens vóór/naast de speler, op een dichtbije weg
       axis = Math.random()<0.5 ? 'x' : 'y';
@@ -446,12 +481,16 @@ function spawnPolice(nearPlayer) {
         road = roadLineCoord(i); pos = world.y + (Math.random()-0.5)*300;
       }
       pos = Math.max(ROAD_W/2+10, Math.min(WORLD_SIZE-ROAD_W/2-10, pos));
+      startsPursuing = true;
     } else {
       const r = randomRoadPoint(); axis = r.axis; road = r.road; pos = r.pos;
     }
     const dir = Math.random()<0.5?1:-1;
-    const p = { axis, road, pos, dir, speed: 96*cfg.policeSpeedMul, wasOnRoad:true, closeTimer:0 };
+    const p = { axis, road, pos, dir, speed: 96*cfg.policeSpeedMul, wasOnRoad:true, closeTimer:0,
+                state: startsPursuing ? 'pursuit' : 'patrol', unseenTimer: 0, angle: 0 };
     p.fixed = p.road + laneOffset(p.axis, p.dir);
+    const cp = carWorldPos(p); p.x = cp.x; p.y = cp.y;
+    if (startsPursuing) p.angle = Math.atan2(world.x-p.x, -(world.y-p.y));
     world.police.push(p);
   }
 }
@@ -587,19 +626,40 @@ el('garageBackBtn').addEventListener('click', () => { state = GAME_STATE.MENU; s
 function startRun() {
   ensureAudio();
   world = createWorld();
-  state = GAME_STATE.PLAYING;
   showOverlay(null);
-  el('hud').classList.remove('hidden');
-  el('pauseBtn').classList.remove('hidden');
+  el('hud').classList.add('hidden');
+  el('pauseBtn').classList.add('hidden');
   el('pauseOverlay').classList.add('hidden');
+  el('pursuitLabel').classList.add('hidden');
   world.traffic = [];
   for (let i=0;i<16;i++) world.traffic.push(spawnTrafficCar());
-  spawnPolice(false);
   pickNewSafehouse(null);
+  spawnPolice(false);
+  // Korte bankoverval-intro vóór de eigenlijke achtervolging begint
+  state = GAME_STATE.INTRO;
+  world.introT = 0;
+  el('skipIntroBtn').classList.remove('hidden');
+}
+function finishIntro() {
+  el('skipIntroBtn').classList.add('hidden');
+  // Politie start meteen zichtbaar in achtervolging, aansluitend op de intro
+  for (const p of world.police) {
+    p.state = 'pursuit'; p.unseenTimer = 0;
+    p.angle = Math.atan2(world.x-p.x, -(world.y-p.y));
+  }
+  world.pursuitActive = true;
+  el('pursuitLabel').classList.remove('hidden');
+  el('pursuitLabel').className = 'pursuitActive';
+  el('pursuitLabel').textContent = '🚨 POLICE PURSUIT 🚨';
+  sfx.siren();
+  state = GAME_STATE.PLAYING;
+  el('hud').classList.remove('hidden');
+  el('pauseBtn').classList.remove('hidden');
   updateHUD();
 }
 el('startBtn').addEventListener('click', startRun);
 el('retryBtn').addEventListener('click', startRun);
+el('skipIntroBtn').addEventListener('click', () => { if (state === GAME_STATE.INTRO) finishIntro(); });
 el('menuBtn').addEventListener('click', () => { state = GAME_STATE.MENU; showOverlay('menuOverlay'); renderMenuStats(); });
 
 el('pauseBtn').addEventListener('click', () => {
@@ -618,6 +678,7 @@ function endRun(reason) {
   state = GAME_STATE.GAMEOVER;
   el('hud').classList.add('hidden');
   el('pauseBtn').classList.add('hidden');
+  el('pursuitLabel').classList.add('hidden');
   el('securingWrap').classList.remove('show');
   sfx.gameover();
 
@@ -707,6 +768,82 @@ function attemptTurn(c, isPolice) {
   c.fixed = c.road + laneOffset(c.axis, c.dir);
 }
 
+/* ---------------- POLITIE: ZICHT, ACHTERVOLGING & KWIJTRAKEN ---------------- */
+function hasLineOfSight(x1,y1,x2,y2) {
+  const d = dist(x1,y1,x2,y2);
+  const steps = Math.max(1, Math.ceil(d/28));
+  for (let i=1;i<steps;i++) {
+    const t = i/steps;
+    if (isInsideBuilding(x1+(x2-x1)*t, y1+(y2-y1)*t)) return false;
+  }
+  return true;
+}
+
+function onPursuitStart() {
+  if (world.pursuitActive) return;
+  world.pursuitActive = true;
+  el('pursuitLabel').classList.remove('hidden');
+  el('pursuitLabel').className = 'pursuitActive';
+  el('pursuitLabel').textContent = '🚨 POLICE PURSUIT 🚨';
+  world.sirenTimer = 0;
+  sfx.siren();
+}
+function checkGlobalPursuitLost() {
+  const anyPursuit = world.police.some(p => p.state === 'pursuit');
+  if (!anyPursuit && world.pursuitActive) {
+    world.pursuitActive = false;
+    el('pursuitLabel').className = 'pursuitLost';
+    el('pursuitLabel').textContent = '👀 POLICE LOST';
+    setTimeout(() => { if (!world.pursuitActive) el('pursuitLabel').classList.add('hidden'); }, 2200);
+  }
+}
+function transitionToPatrol(p) {
+  p.state = 'patrol';
+  const nxIdx = Math.max(0, Math.min(GRID_N, Math.round((p.x-ROAD_W/2)/CELL)));
+  const nyIdx = Math.max(0, Math.min(GRID_N, Math.round((p.y-ROAD_W/2)/CELL)));
+  const lineX = roadLineCoord(nxIdx), lineY = roadLineCoord(nyIdx);
+  if (Math.abs(p.x-lineX) < Math.abs(p.y-lineY)) { p.axis='y'; p.road=lineX; p.pos=p.y; }
+  else { p.axis='x'; p.road=lineY; p.pos=p.x; }
+  p.dir = Math.random()<0.5?1:-1;
+  p.fixed = p.road + laneOffset(p.axis, p.dir);
+  p.wasOnRoad = true;
+  checkGlobalPursuitLost();
+}
+
+function updatePolice(p, dt) {
+  const cfg = HEAT_CONFIG[world.heat];
+  const sightRange = 260 + world.heat*45;
+  const d = dist(p.x,p.y,world.x,world.y);
+
+  if (p.state === 'patrol') {
+    updateRailCar(p, dt, true);
+    const cp = carWorldPos(p); p.x = cp.x; p.y = cp.y;
+    if (d < sightRange && hasLineOfSight(p.x,p.y,world.x,world.y)) {
+      p.state = 'pursuit'; p.unseenTimer = 0; p.angle = Math.atan2(world.x-p.x, -(world.y-p.y));
+      onPursuitStart();
+    }
+  } else {
+    // Actieve achtervolging: rechtstreeks richting speler, gebouwen blijven een obstakel
+    const canSee = d < sightRange*1.7 && hasLineOfSight(p.x,p.y,world.x,world.y);
+    if (canSee) p.unseenTimer = 0; else p.unseenTimer += dt;
+    if (p.unseenTimer > 3.5 || d > sightRange*2.6) {
+      transitionToPatrol(p);
+    } else {
+      const desiredAngle = Math.atan2(world.x-p.x, -(world.y-p.y));
+      const diffA = normalizeAngle(desiredAngle - p.angle);
+      p.angle += diffA * Math.min(1, 3.0*dt);
+      p.speed = 128 * cfg.policeSpeedMul;
+      const vx = Math.sin(p.angle)*p.speed, vy = -Math.cos(p.angle)*p.speed;
+      let nx = p.x+vx*dt, ny = p.y+vy*dt;
+      nx = Math.max(20, Math.min(WORLD_SIZE-20, nx));
+      ny = Math.max(20, Math.min(WORLD_SIZE-20, ny));
+      if (!isInsideBuilding(nx,ny)) { p.x = nx; p.y = ny; }
+      else if (!isInsideBuilding(nx,p.y)) { p.x = nx; }
+      else if (!isInsideBuilding(p.x,ny)) { p.y = ny; }
+    }
+  }
+}
+
 /* ---------------- COIN SPAWN ---------------- */
 function spawnCoinNearPlayer() {
   for (let attempt=0; attempt<6; attempt++) {
@@ -724,6 +861,11 @@ function spawnCoinNearPlayer() {
 let lastTime = performance.now();
 
 function update(dt) {
+  if (state === GAME_STATE.INTRO) {
+    world.introT += dt;
+    if (world.introT > INTRO_DURATION) finishIntro();
+    return;
+  }
   if (state !== GAME_STATE.PLAYING && state !== GAME_STATE.SECURING) {
     menuRoadOffset = (menuRoadOffset + 60*dt) % 80;
     return;
@@ -792,6 +934,7 @@ function update(dt) {
   if (world.heatProgress > heatThreshold + world.heat*3 && world.heat < 5) {
     world.heat++; world.heatProgress = 0;
     spawnPolice(true);
+    if (world.police.some(p => p.state === 'pursuit')) onPursuitStart();
     sfx.siren();
     spawnFloatText('HEAT ' + world.heat + '!', canvas.width/2-40, canvas.height*0.3, '#ff5c4a');
   }
@@ -823,16 +966,24 @@ function update(dt) {
     if (dist(p.x,p.y,world.x,world.y) > 1500) Object.assign(t, spawnTrafficCar());
   }
 
-  /* ---- Politie: onderscheppen ---- */
+  /* ---- Politie: zicht, achtervolging & kwijtraken ---- */
   for (const p of world.police) {
-    updateRailCar(p, dt, true);
-    const pos = carWorldPos(p);
-    const d = dist(pos.x,pos.y,world.x,world.y);
+    updatePolice(p, dt);
+    const d = dist(p.x,p.y,world.x,world.y);
     if (d < 46) {
       p.closeTimer += dt;
       if (p.closeTimer > 0.9) { handleBusted(); break; }
     } else {
       p.closeTimer = Math.max(0, p.closeTimer - dt*2);
+    }
+  }
+  // Sirene-loop tijdens actieve achtervolging
+  if (world.pursuitActive) {
+    world.sirenTimer -= dt;
+    if (world.sirenTimer <= 0) {
+      world.sirenToggle = !world.sirenToggle;
+      beep(world.sirenToggle ? 880 : 660, 0.35, 'sine', 0.045);
+      world.sirenTimer = 0.4;
     }
   }
 
@@ -927,6 +1078,101 @@ function spawnParticles(x, y, color, count=14) {
   }
 }
 
+function drawBuildingBlock(b, sx, sy, w, h) {
+  ctx.fillStyle = '#3d6b34'; ctx.fillRect(sx,sy,w,h); // grasrand/tuintje eromheen
+  const pad = b.subtype === 'apartment' ? 4 : 14;
+  const bx = sx+pad, by = sy+pad, bw = w-pad*2, bh = h-pad*2;
+
+  if (b.subtype === 'apartment') {
+    ctx.fillStyle = b.wallColor; ctx.fillRect(bx,by,bw,bh);
+    ctx.fillStyle = b.roofColor; ctx.fillRect(bx,by,bw,10);
+    ctx.fillStyle = 'rgba(120,190,255,0.75)';
+    const cols = 4, rows = 4;
+    for (let r=0;r<rows;r++) for (let c=0;c<cols;c++) {
+      ctx.fillRect(bx+bw*(0.1+c*0.8/cols), by+16+r*(bh-26)/rows, bw*0.5/cols, (bh-26)/rows*0.55);
+    }
+  } else if (b.subtype === 'shop') {
+    ctx.fillStyle = b.wallColor; ctx.fillRect(bx,by+bh*0.25,bw,bh*0.75);
+    ctx.fillStyle = b.roofColor; ctx.fillRect(bx-4,by,bw+8,bh*0.28);
+    ctx.fillStyle = 'rgba(160,220,255,0.85)';
+    ctx.fillRect(bx+bw*0.1, by+bh*0.42, bw*0.8, bh*0.34);
+    ctx.font = Math.max(11, bw*0.11)+'px Arial'; ctx.fillStyle='#fff'; ctx.textAlign='center';
+    ctx.fillText('🏪 SHOP', bx+bw/2, by+bh*0.16);
+  } else {
+    // huis: dak, muren, deur, ramen
+    ctx.fillStyle = b.wallColor; ctx.fillRect(bx, by+bh*0.32, bw, bh*0.68);
+    ctx.fillStyle = b.roofColor;
+    ctx.beginPath(); ctx.moveTo(bx-6, by+bh*0.34); ctx.lineTo(bx+bw/2, by-6); ctx.lineTo(bx+bw+6, by+bh*0.34); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,235,150,0.85)';
+    ctx.fillRect(bx+bw*0.14, by+bh*0.5, bw*0.22, bh*0.2);
+    ctx.fillRect(bx+bw*0.64, by+bh*0.5, bw*0.22, bh*0.2);
+    ctx.fillStyle = '#4a3520';
+    ctx.fillRect(bx+bw*0.42, by+bh*0.62, bw*0.16, bh*0.38);
+  }
+}
+
+/* ---------------- BANKOVERVAL-INTRO ---------------- */
+function drawStickman(x, y, seed) {
+  ctx.save(); ctx.translate(x,y);
+  ctx.strokeStyle = '#1c1c1c'; ctx.fillStyle = '#1c1c1c'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(0,-30,7,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0,-23); ctx.lineTo(0,-5); ctx.stroke();
+  const swing = Math.sin(seed)*10;
+  ctx.beginPath(); ctx.moveTo(0,-18); ctx.lineTo(-10,-8+swing*0.3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,-18); ctx.lineTo(10,-8-swing*0.3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,-5); ctx.lineTo(-8,10+swing*0.4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,-5); ctx.lineTo(8,10-swing*0.4); ctx.stroke();
+  ctx.restore();
+}
+
+function drawIntroScene(t) {
+  ctx.fillStyle = '#454545'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle = '#4b8f3c'; ctx.fillRect(0,0,canvas.width,canvas.height*0.16);
+
+  const cx = canvas.width/2;
+  const bankX = cx, bankY = canvas.height*0.28;
+  ctx.fillStyle = '#7a6a4f'; ctx.fillRect(bankX-90, bankY-50, 180, 90);
+  ctx.fillStyle = '#c9b98a'; ctx.fillRect(bankX-70, bankY-30, 140, 50);
+  ctx.font = 'bold 16px Arial'; ctx.fillStyle = '#2b2110'; ctx.textAlign = 'center';
+  ctx.fillText('🏦 BANK', bankX, bankY-58);
+  const doorX = bankX, doorY = bankY+40;
+  const carX = cx, carY = canvas.height*0.62;
+
+  const p1=1.3, p2=1.8, p3=2.6, p4=3.4;
+
+  if (t < p2) {
+    const rt = Math.min(1, t/p1);
+    const sx = doorX + (carX-doorX)*rt;
+    const sy = doorY + (carY-doorY-20)*rt;
+    drawStickman(sx-18, sy, t*10);
+    drawStickman(sx+18, sy, t*10+1);
+    ctx.font = '20px serif'; ctx.fillText('💰', sx-18, sy-28); ctx.fillText('💰', sx+18, sy-28);
+  }
+
+  let carDrawX = carX;
+  if (t > p2) carDrawX = carX + Math.min(1,(t-p2)/(p3-p2)) * 40;
+  drawEmojiCar(carDrawX, carY, world.car.emoji, 46, 0);
+
+  if (t > p3) {
+    const rt = Math.min(1,(t-p3)/(p4-p3));
+    const polX = 40 + (canvas.width*0.32 - 40)*rt;
+    const flashOn = Math.floor(t*6)%2===0;
+    drawEmojiCar(polX, carY+10, '🚓', 40, -Math.PI/2);
+    ctx.fillStyle = flashOn ? 'rgba(255,60,60,0.9)' : 'rgba(60,120,255,0.9)';
+    ctx.beginPath(); ctx.arc(polX, carY+10-26, 6, 0, Math.PI*2); ctx.fill();
+    if (!world.introSirenPlayed) { world.introSirenPlayed = true; sfx.siren(); }
+  }
+
+  if (t > p4) {
+    const pulse = 1 + Math.sin(t*10)*0.06;
+    ctx.save();
+    ctx.font = Math.round(28*pulse) + 'px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = '#ff3b30';
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
+    ctx.fillText('🚨 POLICE PURSUIT 🚨', cx, canvas.height*0.85);
+    ctx.restore();
+  }
+}
+
 /* ---------------- CAMERA ---------------- */
 function canvas_camX() { return (world ? world.x : 0) - canvas.width/2; }
 function canvas_camY() { return (world ? world.y : 0) - canvas.height/2; }
@@ -961,17 +1207,32 @@ function drawCity(camX, camY) {
       const b = world.city.blocks[i][j];
       const sx = b.x0-camX, sy = b.y0-camY, w = b.x1-b.x0, h = b.y1-b.y0;
       if (sx+w<0||sy+h<0||sx>canvas.width||sy>canvas.height) continue;
-      ctx.fillStyle = b.color;
-      ctx.fillRect(sx,sy,w,h);
-      if (b.type==='building') {
-        ctx.fillStyle = b.roofColor;
-        ctx.fillRect(sx+8,sy+8,w-16,h-16);
-      } else if (b.type==='park') {
-        ctx.font = '22px serif'; ctx.textAlign='center';
-        for (let k=0;k<3;k++) ctx.fillText('🌳', sx+w*(0.25+k*0.25), sy+h*0.5);
-      } else if (b.type==='lot') {
-        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth=2; ctx.setLineDash([6,6]);
-        ctx.strokeRect(sx+10,sy+10,w-20,h-20); ctx.setLineDash([]);
+
+      if (b.type === 'building') {
+        drawBuildingBlock(b, sx, sy, w, h);
+      } else if (b.type === 'park') {
+        ctx.fillStyle = b.groundColor; ctx.fillRect(sx,sy,w,h);
+        ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=8; ctx.beginPath();
+        ctx.moveTo(sx+w*0.1,sy+h*0.85); ctx.quadraticCurveTo(sx+w*0.5,sy+h*0.6,sx+w*0.9,sy+h*0.15); ctx.stroke();
+        ctx.font='22px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+        for (const tr of b.trees) ctx.fillText(tr.emoji, sx+tr.dx, sy+tr.dy);
+        ctx.font='18px serif'; ctx.fillText('🪑', sx+b.bench.dx, sy+b.bench.dy);
+      } else if (b.subtype === 'safehouseLot') {
+        ctx.fillStyle = b.groundColor; ctx.fillRect(sx,sy,w,h);
+        // kleine garage-structuur aan de achterkant van het terrein
+        ctx.fillStyle = '#5a4a30'; ctx.fillRect(sx+w*0.18, sy+8, w*0.64, h*0.32);
+        ctx.fillStyle = '#3a2e1c';
+        ctx.beginPath(); ctx.moveTo(sx+w*0.14,sy+8); ctx.lineTo(sx+w*0.5,sy-10); ctx.lineTo(sx+w*0.86,sy+8); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#7a6540'; ctx.fillRect(sx+w*0.40, sy+h*0.14, w*0.2, h*0.18);
+      } else { // lot (gewone parkeerplaats)
+        ctx.fillStyle = b.groundColor; ctx.fillRect(sx,sy,w,h);
+        ctx.strokeStyle='rgba(255,255,255,0.35)'; ctx.lineWidth=2; ctx.setLineDash([]);
+        const bays = 3;
+        for (let k=1;k<bays;k++) { ctx.beginPath(); ctx.moveTo(sx+w*k/bays, sy+8); ctx.lineTo(sx+w*k/bays, sy+h-8); ctx.stroke(); }
+        ctx.strokeRect(sx+6,sy+6,w-12,h-12);
+        for (const pc of b.parkedCars) drawEmojiCar(sx+pc.dx, sy+pc.dy, pc.emoji, 22, pc.rot);
+        ctx.font='16px serif'; ctx.textAlign='center';
+        ctx.fillText('💡', sx+8, sy+8); ctx.fillText('💡', sx+w-8, sy+h-8);
       }
     }
   }
@@ -1012,6 +1273,7 @@ function railCarAngle(c) {
 }
 
 function draw() {
+  if (state === GAME_STATE.INTRO) { drawIntroScene(world ? world.introT : 0); return; }
   ctx.save();
   if (world && world.shake > 0) {
     ctx.translate((Math.random()-0.5)*world.shake*12, (Math.random()-0.5)*world.shake*12);
@@ -1031,8 +1293,13 @@ function draw() {
       drawEmojiCar(p.x-camX, p.y-camY, t.emoji, 32, railCarAngle(t));
     }
     for (const p of world.police) {
-      const pos = carWorldPos(p);
-      drawEmojiCar(pos.x-camX, pos.y-camY, '🚓', 34, railCarAngle(p));
+      const angle = p.state === 'pursuit' ? p.angle : railCarAngle(p);
+      if (p.state === 'pursuit') {
+        const flashOn = Math.floor(world.elapsed*6)%2===0;
+        ctx.fillStyle = flashOn ? 'rgba(255,50,50,0.9)' : 'rgba(50,110,255,0.9)';
+        ctx.beginPath(); ctx.arc(p.x-camX, p.y-camY-20, 5, 0, Math.PI*2); ctx.fill();
+      }
+      drawEmojiCar(p.x-camX, p.y-camY, '🚓', 34, angle);
     }
     drawEmojiCar(world.x-camX, world.y-camY, world.car.emoji, 40, world.faceAngle);
 
