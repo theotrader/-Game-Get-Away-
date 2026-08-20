@@ -257,14 +257,22 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 const SAVE_KEY = 'getaway_save_v2';
 
 const CARS = [
-  { id:'sedan',    name:'Sedan',       emoji:'🚗', price:0,    speed:1.0,  handling:1.0,  toughness:1.0, drift:1.0 },
-  { id:'taxi',     name:'Taxi',        emoji:'🚕', price:500,  speed:1.04, handling:1.0,  toughness:0.95, drift:1.0 },
-  { id:'bus',      name:'Bus',         emoji:'🚌', price:1200, speed:0.85, handling:0.8,  toughness:1.4, drift:0.75 },
-  { id:'race',     name:'Raceauto',    emoji:'🏎️', price:2000, speed:1.2,  handling:1.15, toughness:0.75, drift:1.25 },
-  { id:'monster',  name:'Monstertruck',emoji:'🚙', price:2500, speed:0.95, handling:0.85, toughness:1.5, drift:0.9 },
-  { id:'ambulance',name:'Ambulance',   emoji:'🚑', price:1600, speed:1.05, handling:0.95, toughness:1.15, drift:1.0 },
-  { id:'police',   name:'Politieauto', emoji:'🚓', price:3500, speed:1.1,  handling:1.05, toughness:1.1, drift:1.1 },
-  { id:'clown',    name:'Clownwagen',  emoji:'🤡', price:4000, speed:1.0,  handling:1.25, toughness:0.8, drift:1.3 },
+  { id:'sedan',    name:'Sedan',       emoji:'🚗', price:0,    speed:1.0,  handling:1.0,  toughness:1.0, drift:1.0,
+    visual:{ body:'#d64545', roof:'#7a2020', length:44, width:24 } },
+  { id:'taxi',     name:'Taxi',        emoji:'🚕', price:500,  speed:1.04, handling:1.0,  toughness:0.95, drift:1.0,
+    visual:{ body:'#f2c14e', roof:'#8a6a1a', length:44, width:24, checker:true } },
+  { id:'bus',      name:'Bus',         emoji:'🚌', price:1200, speed:0.85, handling:0.8,  toughness:1.4, drift:0.75,
+    visual:{ body:'#4a90d9', roof:'#204a75', length:70, width:28 } },
+  { id:'race',     name:'Raceauto',    emoji:'🏎️', price:2000, speed:1.2,  handling:1.15, toughness:0.75, drift:1.25,
+    visual:{ body:'#ffb703', roof:'#8a5c00', length:42, width:21, stripe:'#fff' } },
+  { id:'monster',  name:'Monstertruck',emoji:'🚙', price:2500, speed:0.95, handling:0.85, toughness:1.5, drift:0.9,
+    visual:{ body:'#6b8e23', roof:'#39471a', length:48, width:32 } },
+  { id:'ambulance',name:'Ambulance',   emoji:'🚑', price:1600, speed:1.05, handling:0.95, toughness:1.15, drift:1.0,
+    visual:{ body:'#f4f4f4', roof:'#c9c9c9', length:52, width:26, cross:true } },
+  { id:'police',   name:'Politieauto', emoji:'🚓', price:3500, speed:1.1,  handling:1.05, toughness:1.1, drift:1.1,
+    visual:{ body:'#f4f4f4', roof:'#1c1c1c', length:46, width:25, isPolice:true } },
+  { id:'clown',    name:'Clownwagen',  emoji:'🤡', price:4000, speed:1.0,  handling:1.25, toughness:0.8, drift:1.3,
+    visual:{ body:'#e455c9', roof:'#7a2266', length:42, width:24, stripe:'#ffe066' } },
 ];
 
 function defaultSave() {
@@ -359,7 +367,7 @@ function laneOffset(axis, dir) { return axis==='x' ? LANE_OFFSET*dir : -LANE_OFF
 function buildCity() {
   const blocks = [];
   const blockTypes = ['building','building','building','park','lot'];
-  const houseSubtypes = ['house','house','apartment','shop'];
+  const houseSubtypes = ['house','house','apartment','shop','industrial'];
   for (let i=0; i<GRID_N; i++) {
     const col = [];
     for (let j=0; j<GRID_N; j++) {
@@ -376,14 +384,21 @@ function buildCity() {
         block.groundColor = `hsl(100,32%,${32+Math.random()*8}%)`;
         block.trees = [];
         const treeCount = 5 + Math.floor(Math.random()*4);
-        for (let k=0;k<treeCount;k++) block.trees.push({ dx: 10+Math.random()*(w-20), dy: 10+Math.random()*(h-20), emoji: Math.random()<0.75?'🌳':'🌲' });
+        for (let k=0;k<treeCount;k++) block.trees.push({ dx: 10+Math.random()*(w-20), dy: 10+Math.random()*(h-20), big: Math.random()<0.7 });
+        block.bushes = [];
+        for (let k=0;k<4;k++) block.bushes.push({ dx: 8+Math.random()*(w-16), dy: 8+Math.random()*(h-16) });
+        block.flowers = [];
+        for (let k=0;k<6;k++) block.flowers.push({ dx: Math.random()*w, dy: Math.random()*h, hue: Math.floor(Math.random()*360) });
         block.bench = { dx: w*0.5, dy: h*0.5 };
       } else { // lot
         block.groundColor = `hsl(210,4%,${40+Math.random()*6}%)`;
         block.parkedCars = [];
         const carCount = 3 + Math.floor(Math.random()*3);
-        const carEmojis = ['🚗','🚙','🚕'];
-        for (let k=0;k<carCount;k++) block.parkedCars.push({ dx: 16+Math.random()*(w-32), dy: 16+Math.random()*(h-32), emoji: carEmojis[Math.floor(Math.random()*carEmojis.length)], rot: Math.random()<0.5?0:Math.PI/2 });
+        for (let k=0;k<carCount;k++) {
+          const kd = TRAFFIC_KINDS[Math.floor(Math.random()*TRAFFIC_KINDS.length)];
+          block.parkedCars.push({ dx: 16+Math.random()*(w-32), dy: 16+Math.random()*(h-32), rot: Math.random()<0.5?0:Math.PI/2,
+            visual:{ body: randomTrafficColor(), roof:'rgba(0,0,0,0.45)', length:kd.length*0.75, width:kd.width*0.75 } });
+        }
       }
       col.push(block);
     }
@@ -452,13 +467,23 @@ function randomRoadPoint() {
   }
 }
 
+const TRAFFIC_KINDS = [
+  { kind:'car',   length:42, width:23 },
+  { kind:'suv',   length:46, width:26 },
+  { kind:'taxi',  length:42, width:23, checker:true },
+  { kind:'bus',   length:66, width:27 },
+  { kind:'van',   length:50, width:25 }
+];
+function randomTrafficColor() { return `hsl(${Math.floor(Math.random()*360)},48%,${44+Math.random()*14}%)`; }
+
 function spawnTrafficCar() {
   const r = randomRoadPoint();
   const dir = Math.random()<0.5?1:-1;
-  const emojis = ['🚗','🚙','🚕','🚌'];
+  const k = TRAFFIC_KINDS[Math.floor(Math.random()*TRAFFIC_KINDS.length)];
+  const body = k.checker ? '#f2c14e' : randomTrafficColor();
   const c = {
     axis:r.axis, road:r.road, pos:r.pos, dir, speed: 70+Math.random()*40,
-    emoji: emojis[Math.floor(Math.random()*emojis.length)],
+    visual: { body, roof:'rgba(0,0,0,0.45)', length:k.length, width:k.width, checker:k.checker },
     wasOnRoad: true
   };
   c.fixed = c.road + laneOffset(c.axis, c.dir);
@@ -1080,29 +1105,53 @@ function spawnParticles(x, y, color, count=14) {
 
 function drawBuildingBlock(b, sx, sy, w, h) {
   ctx.fillStyle = '#3d6b34'; ctx.fillRect(sx,sy,w,h); // grasrand/tuintje eromheen
-  const pad = b.subtype === 'apartment' ? 4 : 14;
+  const pad = b.subtype === 'apartment' ? 4 : (b.subtype === 'industrial' ? 6 : 14);
   const bx = sx+pad, by = sy+pad, bw = w-pad*2, bh = h-pad*2;
+
+  // schaduw van het hele gebouw (alsof het licht van linksboven komt)
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillRect(bx+6, by+8, bw, bh);
 
   if (b.subtype === 'apartment') {
     ctx.fillStyle = b.wallColor; ctx.fillRect(bx,by,bw,bh);
-    ctx.fillStyle = b.roofColor; ctx.fillRect(bx,by,bw,10);
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(bx+bw-8,by,8,bh); // schaduwzijde
     ctx.fillStyle = 'rgba(120,190,255,0.75)';
     const cols = 4, rows = 4;
     for (let r=0;r<rows;r++) for (let c=0;c<cols;c++) {
       ctx.fillRect(bx+bw*(0.1+c*0.8/cols), by+16+r*(bh-26)/rows, bw*0.5/cols, (bh-26)/rows*0.55);
     }
+    // dak (overstekend, geeft hoogte-indruk)
+    ctx.fillStyle = b.roofColor; ctx.fillRect(bx-4,by-8,bw+8,16);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(bx-4,by-8,bw+8,4);
   } else if (b.subtype === 'shop') {
     ctx.fillStyle = b.wallColor; ctx.fillRect(bx,by+bh*0.25,bw,bh*0.75);
-    ctx.fillStyle = b.roofColor; ctx.fillRect(bx-4,by,bw+8,bh*0.28);
+    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(bx+bw-6,by+bh*0.25,6,bh*0.75);
     ctx.fillStyle = 'rgba(160,220,255,0.85)';
     ctx.fillRect(bx+bw*0.1, by+bh*0.42, bw*0.8, bh*0.34);
+    ctx.fillStyle = b.roofColor; ctx.fillRect(bx-6,by-6,bw+12,bh*0.3);
+    ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(bx-6,by-6,bw+12,4);
     ctx.font = Math.max(11, bw*0.11)+'px Arial'; ctx.fillStyle='#fff'; ctx.textAlign='center';
-    ctx.fillText('🏪 SHOP', bx+bw/2, by+bh*0.16);
+    ctx.fillText('🏪 SHOP', bx+bw/2, by+bh*0.14);
+  } else if (b.subtype === 'industrial') {
+    ctx.fillStyle = b.wallColor; ctx.fillRect(bx,by,bw,bh);
+    ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(bx+bw-10,by,10,bh);
+    ctx.fillStyle = b.roofColor; ctx.fillRect(bx-4,by-4,bw+8,bh*0.5);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(bx-4,by-4,bw+8,4);
+    // ventilatiekokers
+    ctx.fillStyle = '#8a8a8a';
+    for (let k=0;k<3;k++) { ctx.beginPath(); ctx.arc(bx+bw*(0.25+k*0.25), by+bh*0.22, Math.min(bw,bh)*0.05, 0, Math.PI*2); ctx.fill(); }
+    // laaddeur
+    ctx.fillStyle = '#3a3a3a'; ctx.fillRect(bx+bw*0.28, by+bh*0.66, bw*0.44, bh*0.3);
+    ctx.strokeStyle='rgba(255,255,255,0.25)'; ctx.lineWidth=2;
+    for (let k=1;k<4;k++) { ctx.beginPath(); ctx.moveTo(bx+bw*0.28, by+bh*0.66+k*bh*0.3/4); ctx.lineTo(bx+bw*0.72, by+bh*0.66+k*bh*0.3/4); ctx.stroke(); }
   } else {
     // huis: dak, muren, deur, ramen
     ctx.fillStyle = b.wallColor; ctx.fillRect(bx, by+bh*0.32, bw, bh*0.68);
+    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(bx+bw-6, by+bh*0.32, 6, bh*0.68);
     ctx.fillStyle = b.roofColor;
-    ctx.beginPath(); ctx.moveTo(bx-6, by+bh*0.34); ctx.lineTo(bx+bw/2, by-6); ctx.lineTo(bx+bw+6, by+bh*0.34); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx-6, by+bh*0.34); ctx.lineTo(bx+bw/2, by-8); ctx.lineTo(bx+bw+6, by+bh*0.34); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.beginPath(); ctx.moveTo(bx+bw/2, by-8); ctx.lineTo(bx+bw+6, by+bh*0.34); ctx.lineTo(bx+bw*0.62, by+bh*0.30); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(255,235,150,0.85)';
     ctx.fillRect(bx+bw*0.14, by+bh*0.5, bw*0.22, bh*0.2);
     ctx.fillRect(bx+bw*0.64, by+bh*0.5, bw*0.22, bh*0.2);
@@ -1112,16 +1161,42 @@ function drawBuildingBlock(b, sx, sy, w, h) {
 }
 
 /* ---------------- BANKOVERVAL-INTRO ---------------- */
-function drawStickman(x, y, seed) {
+function drawRobber(x, y, seed, shirtColor, bagColor) {
   ctx.save(); ctx.translate(x,y);
-  ctx.strokeStyle = '#1c1c1c'; ctx.fillStyle = '#1c1c1c'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.arc(0,-30,7,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(0,-23); ctx.lineTo(0,-5); ctx.stroke();
-  const swing = Math.sin(seed)*10;
-  ctx.beginPath(); ctx.moveTo(0,-18); ctx.lineTo(-10,-8+swing*0.3); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(0,-18); ctx.lineTo(10,-8-swing*0.3); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(0,-5); ctx.lineTo(-8,10+swing*0.4); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(0,-5); ctx.lineTo(8,10-swing*0.4); ctx.stroke();
+  const swing = Math.sin(seed)*11;
+  // schaduw
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0,12,9,4,0,0,Math.PI*2); ctx.fill();
+
+  ctx.strokeStyle = '#e8b98a'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  // benen (rennende beweging)
+  ctx.beginPath(); ctx.moveTo(0,-2); ctx.lineTo(-7,11+swing*0.4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,-2); ctx.lineTo(7,11-swing*0.4); ctx.stroke();
+  // schoenen
+  ctx.strokeStyle = '#1c1c1c'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-7,11+swing*0.4); ctx.lineTo(-9,13+swing*0.4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(7,11-swing*0.4); ctx.lineTo(9,13-swing*0.4); ctx.stroke();
+
+  // lichaam / shirt
+  ctx.strokeStyle = shirtColor; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(0,-20); ctx.lineTo(0,-2); ctx.stroke();
+
+  // hoofd
+  ctx.fillStyle = '#e8b98a';
+  ctx.beginPath(); ctx.arc(0,-27,6.5,0,Math.PI*2); ctx.fill();
+
+  // armen: één zwaait vrij, de andere houdt de geldzak vast
+  ctx.strokeStyle = shirtColor; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(0,-16); ctx.lineTo(-9,-6+swing*0.25); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,-16); ctx.lineTo(8,-9); ctx.stroke();
+
+  // geldzak in de hand (niet op het gezicht)
+  ctx.fillStyle = bagColor;
+  ctx.beginPath();
+  ctx.moveTo(6,-11); ctx.quadraticCurveTo(14,-13,13,-6); ctx.quadraticCurveTo(12,-1,6,-2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(6,-12,3,3);
+  ctx.font = 'bold 7px Arial'; ctx.fillStyle = '#3a2a05'; ctx.textAlign='center';
+  ctx.fillText('$', 9.5, -6);
+
   ctx.restore();
 }
 
@@ -1131,11 +1206,20 @@ function drawIntroScene(t) {
 
   const cx = canvas.width/2;
   const bankX = cx, bankY = canvas.height*0.28;
-  ctx.fillStyle = '#7a6a4f'; ctx.fillRect(bankX-90, bankY-50, 180, 90);
-  ctx.fillStyle = '#c9b98a'; ctx.fillRect(bankX-70, bankY-30, 140, 50);
-  ctx.font = 'bold 16px Arial'; ctx.fillStyle = '#2b2110'; ctx.textAlign = 'center';
-  ctx.fillText('🏦 BANK', bankX, bankY-58);
-  const doorX = bankX, doorY = bankY+40;
+  // schaduw
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(bankX-100+6, bankY-58+8, 200, 100);
+  // muren + dak (pseudo-3D: dak overstekend, pilaren)
+  ctx.fillStyle = '#8a7a5a'; ctx.fillRect(bankX-100, bankY-58, 200, 100);
+  ctx.fillStyle = '#6a5a3e'; ctx.fillRect(bankX-100, bankY-58, 200, 14);
+  ctx.fillStyle = '#c9b98a'; ctx.fillRect(bankX-78, bankY-30, 156, 60);
+  ctx.fillStyle = '#8a7550';
+  for (let k=0;k<5;k++) ctx.fillRect(bankX-70+k*32, bankY-24, 8, 48);
+  ctx.fillStyle = 'rgba(160,220,255,0.7)';
+  ctx.fillRect(bankX-60, bankY-14, 40, 26); ctx.fillRect(bankX+20, bankY-14, 40, 26);
+  ctx.fillStyle = '#4a3520'; ctx.fillRect(bankX-16, bankY+6, 32, 34);
+  ctx.font = 'bold 17px Arial'; ctx.fillStyle = '#2b2110'; ctx.textAlign = 'center';
+  ctx.fillText('🏦 GETAWAY BANK', bankX, bankY-64);
+  const doorX = bankX, doorY = bankY+42;
   const carX = cx, carY = canvas.height*0.62;
 
   const p1=1.3, p2=1.8, p3=2.6, p4=3.4;
@@ -1144,22 +1228,19 @@ function drawIntroScene(t) {
     const rt = Math.min(1, t/p1);
     const sx = doorX + (carX-doorX)*rt;
     const sy = doorY + (carY-doorY-20)*rt;
-    drawStickman(sx-18, sy, t*10);
-    drawStickman(sx+18, sy, t*10+1);
-    ctx.font = '20px serif'; ctx.fillText('💰', sx-18, sy-28); ctx.fillText('💰', sx+18, sy-28);
+    drawRobber(sx-18, sy, t*11, '#2b2b2b', '#c9302c');
+    drawRobber(sx+18, sy, t*11+1.4, '#294d8a', '#ffb703');
   }
 
   let carDrawX = carX;
   if (t > p2) carDrawX = carX + Math.min(1,(t-p2)/(p3-p2)) * 40;
-  drawEmojiCar(carDrawX, carY, world.car.emoji, 46, 0);
+  drawVectorCar(carDrawX, carY, 0, world.car.visual);
 
   if (t > p3) {
     const rt = Math.min(1,(t-p3)/(p4-p3));
     const polX = 40 + (canvas.width*0.32 - 40)*rt;
     const flashOn = Math.floor(t*6)%2===0;
-    drawEmojiCar(polX, carY+10, '🚓', 40, -Math.PI/2);
-    ctx.fillStyle = flashOn ? 'rgba(255,60,60,0.9)' : 'rgba(60,120,255,0.9)';
-    ctx.beginPath(); ctx.arc(polX, carY+10-26, 6, 0, Math.PI*2); ctx.fill();
+    drawVectorCar(polX, carY+10, -Math.PI/2, { body:'#f4f4f4', roof:'#1c1c1c', length:38, width:22, isPolice:true, flashOn });
     if (!world.introSirenPlayed) { world.introSirenPlayed = true; sfx.siren(); }
   }
 
@@ -1200,6 +1281,27 @@ function drawCity(camX, camY) {
     ctx.beginPath(); ctx.moveTo(-camX-50, ry-camY); ctx.lineTo(-camX+WORLD_SIZE+50, ry-camY); ctx.stroke();
   }
   ctx.setLineDash([]);
+  // Stoepranden aan weerszijden van elke weg
+  ctx.strokeStyle = 'rgba(230,230,225,0.5)'; ctx.lineWidth = 3;
+  for (const rx of world.city.roadsX) {
+    ctx.beginPath(); ctx.moveTo(rx-ROAD_W/2-camX, -camY-50); ctx.lineTo(rx-ROAD_W/2-camX, -camY+WORLD_SIZE+50); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(rx+ROAD_W/2-camX, -camY-50); ctx.lineTo(rx+ROAD_W/2-camX, -camY+WORLD_SIZE+50); ctx.stroke();
+  }
+  for (const ry of world.city.roadsY) {
+    ctx.beginPath(); ctx.moveTo(-camX-50, ry-ROAD_W/2-camY); ctx.lineTo(-camX+WORLD_SIZE+50, ry-ROAD_W/2-camY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-camX-50, ry+ROAD_W/2-camY); ctx.lineTo(-camX+WORLD_SIZE+50, ry+ROAD_W/2-camY); ctx.stroke();
+  }
+  // Zebrapaden op kruispunten
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  for (const rx of world.city.roadsX) {
+    for (const ry of world.city.roadsY) {
+      const px = rx-camX, py = ry-camY;
+      if (px<-80||py<-80||px>canvas.width+80||py>canvas.height+80) continue;
+      for (let k=0;k<6;k++) {
+        ctx.fillRect(px-ROAD_W/2+6, py-ROAD_W/2-16+k*6, ROAD_W-12, 3);
+      }
+    }
+  }
 
   // Blokken (gebouwen/parken/lots)
   for (let i=0;i<GRID_N;i++) {
@@ -1214,25 +1316,54 @@ function drawCity(camX, camY) {
         ctx.fillStyle = b.groundColor; ctx.fillRect(sx,sy,w,h);
         ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=8; ctx.beginPath();
         ctx.moveTo(sx+w*0.1,sy+h*0.85); ctx.quadraticCurveTo(sx+w*0.5,sy+h*0.6,sx+w*0.9,sy+h*0.15); ctx.stroke();
-        ctx.font='22px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-        for (const tr of b.trees) ctx.fillText(tr.emoji, sx+tr.dx, sy+tr.dy);
-        ctx.font='18px serif'; ctx.fillText('🪑', sx+b.bench.dx, sy+b.bench.dy);
+        // bloemen
+        for (const fl of b.flowers) {
+          ctx.fillStyle = `hsl(${fl.hue},70%,65%)`;
+          ctx.beginPath(); ctx.arc(sx+fl.dx, sy+fl.dy, 2.5, 0, Math.PI*2); ctx.fill();
+        }
+        // struiken
+        for (const bs of b.bushes) {
+          ctx.fillStyle='rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(sx+bs.dx+2,sy+bs.dy+3,9,5,0,0,Math.PI*2); ctx.fill();
+          ctx.fillStyle='#2f6b2a'; ctx.beginPath(); ctx.arc(sx+bs.dx,sy+bs.dy,8,0,Math.PI*2); ctx.fill();
+        }
+        // bankje
+        ctx.fillStyle='rgba(0,0,0,0.2)'; ctx.fillRect(sx+b.bench.dx-9, sy+b.bench.dy-2, 18, 6);
+        ctx.fillStyle='#8a5a30'; ctx.fillRect(sx+b.bench.dx-10, sy+b.bench.dy-4, 20, 5);
+        // bomen (schaduw, stam, kruin)
+        for (const tr of b.trees) {
+          const r = tr.big ? 12 : 8;
+          ctx.fillStyle='rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(sx+tr.dx+3,sy+tr.dy+4,r*0.9,r*0.5,0,0,Math.PI*2); ctx.fill();
+          ctx.fillStyle='#5a3a20'; ctx.fillRect(sx+tr.dx-2,sy+tr.dy-2,4,6);
+          ctx.fillStyle = tr.big ? '#2d6b2a' : '#3a8236';
+          ctx.beginPath(); ctx.arc(sx+tr.dx, sy+tr.dy-4, r, 0, Math.PI*2); ctx.fill();
+          ctx.fillStyle='rgba(255,255,255,0.15)';
+          ctx.beginPath(); ctx.arc(sx+tr.dx-r*0.3, sy+tr.dy-4-r*0.3, r*0.4, 0, Math.PI*2); ctx.fill();
+        }
       } else if (b.subtype === 'safehouseLot') {
         ctx.fillStyle = b.groundColor; ctx.fillRect(sx,sy,w,h);
-        // kleine garage-structuur aan de achterkant van het terrein
+        ctx.strokeStyle='rgba(0,0,0,0.25)'; ctx.lineWidth=4; ctx.strokeRect(sx+2,sy+2,w-4,h-4);
+        // kleine garage-structuur aan de achterkant van het terrein, met schaduw
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(sx+w*0.18+5, sy+13, w*0.64, h*0.32);
         ctx.fillStyle = '#5a4a30'; ctx.fillRect(sx+w*0.18, sy+8, w*0.64, h*0.32);
         ctx.fillStyle = '#3a2e1c';
         ctx.beginPath(); ctx.moveTo(sx+w*0.14,sy+8); ctx.lineTo(sx+w*0.5,sy-10); ctx.lineTo(sx+w*0.86,sy+8); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.15)';
+        ctx.beginPath(); ctx.moveTo(sx+w*0.5,sy-10); ctx.lineTo(sx+w*0.86,sy+8); ctx.lineTo(sx+w*0.68,sy+6); ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#7a6540'; ctx.fillRect(sx+w*0.40, sy+h*0.14, w*0.2, h*0.18);
       } else { // lot (gewone parkeerplaats)
         ctx.fillStyle = b.groundColor; ctx.fillRect(sx,sy,w,h);
         ctx.strokeStyle='rgba(255,255,255,0.35)'; ctx.lineWidth=2; ctx.setLineDash([]);
         const bays = 3;
         for (let k=1;k<bays;k++) { ctx.beginPath(); ctx.moveTo(sx+w*k/bays, sy+8); ctx.lineTo(sx+w*k/bays, sy+h-8); ctx.stroke(); }
-        ctx.strokeRect(sx+6,sy+6,w-12,h-12);
-        for (const pc of b.parkedCars) drawEmojiCar(sx+pc.dx, sy+pc.dy, pc.emoji, 22, pc.rot);
-        ctx.font='16px serif'; ctx.textAlign='center';
-        ctx.fillText('💡', sx+8, sy+8); ctx.fillText('💡', sx+w-8, sy+h-8);
+        // stoeprand
+        ctx.strokeStyle='rgba(255,255,255,0.55)'; ctx.lineWidth=4; ctx.strokeRect(sx+5,sy+5,w-10,h-10);
+        for (const pc of b.parkedCars) drawVectorCar(sx+pc.dx, sy+pc.dy, pc.rot, pc.visual);
+        // straatlampen op de hoeken
+        for (const [lx,ly] of [[sx+10,sy+10],[sx+w-10,sy+h-10]]) {
+          ctx.fillStyle='rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(lx+2,ly+3,5,3,0,0,Math.PI*2); ctx.fill();
+          ctx.fillStyle='#888'; ctx.fillRect(lx-1.5,ly-14,3,16);
+          ctx.fillStyle='#ffe89a'; ctx.beginPath(); ctx.arc(lx,ly-16,4,0,Math.PI*2); ctx.fill();
+        }
       }
     }
   }
@@ -1261,10 +1392,95 @@ function drawCity(camX, camY) {
   }
 }
 
-function drawEmojiCar(x, y, emoji, size, angle) {
-  ctx.save(); ctx.translate(x,y); ctx.rotate(angle);
-  ctx.font = size + 'px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.fillText(emoji, 0, 2);
+function roundRectPath(x,y,w,h,r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+// Top-down voertuig met pseudo-3D diepte: schaduw, donkere zijkanten, dak, ramen, wielen.
+// spec: { body, roof, length, width, isPolice, cross, checker, stripe, flashOn }
+function drawVectorCar(x, y, angle, spec) {
+  const L = spec.length || 44, W = spec.width || 24;
+  ctx.save();
+  ctx.translate(x,y);
+
+  // Schaduw (licht komt van linksboven)
+  ctx.save(); ctx.rotate(angle);
+  ctx.fillStyle = 'rgba(0,0,0,0.30)';
+  ctx.beginPath(); ctx.ellipse(3,4,W*0.58,L*0.54,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  ctx.rotate(angle);
+  // Carrosserie
+  roundRectPath(-W/2,-L/2,W,L,W*0.28);
+  ctx.fillStyle = spec.body; ctx.fill();
+  // Donkere zijkanten voor volume
+  ctx.fillStyle = 'rgba(0,0,0,0.20)';
+  roundRectPath(-W/2,-L/2,W*0.15,L,W*0.13); ctx.fill();
+  roundRectPath(W/2-W*0.15,-L/2,W*0.15,L,W*0.13); ctx.fill();
+  // Taxi-ruit / stripe patroon
+  if (spec.checker) {
+    ctx.fillStyle = 'rgba(20,20,20,0.85)';
+    ctx.fillRect(-W*0.10, -L*0.02, W*0.20, L*0.1);
+  }
+  if (spec.stripe) {
+    ctx.fillStyle = spec.stripe;
+    ctx.fillRect(-W*0.06, -L*0.46, W*0.12, L*0.92);
+  }
+  // Dak (kleiner en donkerder = geeft hoogte)
+  ctx.fillStyle = spec.roof || 'rgba(0,0,0,0.4)';
+  roundRectPath(-W*0.36, -L*0.28, W*0.72, L*0.48, W*0.20); ctx.fill();
+  // Voorruit
+  ctx.fillStyle = 'rgba(185,222,255,0.85)';
+  roundRectPath(-W*0.30, -L*0.30, W*0.6, L*0.13, W*0.1); ctx.fill();
+  // Achterruit
+  ctx.fillStyle = 'rgba(150,190,225,0.8)';
+  roundRectPath(-W*0.30, L*0.11, W*0.6, L*0.10, W*0.1); ctx.fill();
+  // Highlight op het dak
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillRect(-W*0.05, -L*0.26, W*0.06, L*0.4);
+  // Spiegels
+  ctx.fillStyle = spec.body;
+  ctx.fillRect(-W/2-2.5, -L*0.14, 2.5, 6); ctx.fillRect(W/2, -L*0.14, 2.5, 6);
+  // Koplampen / achterlichten
+  ctx.fillStyle = 'rgba(255,250,210,0.9)';
+  ctx.fillRect(-W*0.38, -L/2+1, W*0.14, 3); ctx.fillRect(W*0.24, -L/2+1, W*0.14, 3);
+  ctx.fillStyle = 'rgba(230,60,50,0.85)';
+  ctx.fillRect(-W*0.38, L/2-4, W*0.14, 3); ctx.fillRect(W*0.24, L/2-4, W*0.14, 3);
+  // Wielen
+  ctx.fillStyle = '#141414';
+  const wx = W*0.44, wy = L*0.30, ww = W*0.15, wh = L*0.19;
+  ctx.fillRect(-wx-ww/2,-wy-wh/2,ww,wh); ctx.fillRect(wx-ww/2,-wy-wh/2,ww,wh);
+  ctx.fillRect(-wx-ww/2, wy-wh/2,ww,wh); ctx.fillRect(wx-ww/2, wy-wh/2,ww,wh);
+
+  if (spec.isPolice) {
+    ctx.fillStyle = '#111'; roundRectPath(-W*0.22,-L*0.06,W*0.44,L*0.1,3); ctx.fill();
+    if (spec.dimLights) {
+      ctx.fillStyle = 'rgba(180,40,40,0.5)'; ctx.fillRect(-W*0.20,-L*0.05,W*0.19,L*0.08);
+      ctx.fillStyle = 'rgba(40,80,180,0.5)'; ctx.fillRect(W*0.01,-L*0.05,W*0.19,L*0.08);
+    } else {
+      const flashOn = spec.flashOn;
+      ctx.fillStyle = flashOn ? '#ff3b30' : '#2a6bff';
+      ctx.fillRect(-W*0.20,-L*0.05,W*0.19,L*0.08);
+      ctx.fillStyle = flashOn ? '#2a6bff' : '#ff3b30';
+      ctx.fillRect(W*0.01,-L*0.05,W*0.19,L*0.08);
+    }
+    ctx.fillStyle = 'rgba(255,205,20,0.9)';
+    ctx.fillRect(-W*0.5, L*0.03, W, L*0.05);
+    ctx.font = 'bold ' + Math.max(6,W*0.24) + 'px Arial'; ctx.fillStyle='#111'; ctx.textAlign='center';
+    ctx.fillText('POLICE', 0, L*0.44);
+  }
+  if (spec.cross) {
+    ctx.fillStyle = '#e63946';
+    ctx.fillRect(-W*0.08, -L*0.02, W*0.16, L*0.18);
+    ctx.fillRect(-W*0.17, L*0.03, W*0.34, L*0.06);
+  }
+
   ctx.restore();
 }
 function railCarAngle(c) {
@@ -1290,18 +1506,15 @@ function draw() {
     }
     for (const t of world.traffic) {
       const p = carWorldPos(t);
-      drawEmojiCar(p.x-camX, p.y-camY, t.emoji, 32, railCarAngle(t));
+      drawVectorCar(p.x-camX, p.y-camY, railCarAngle(t), t.visual);
     }
     for (const p of world.police) {
       const angle = p.state === 'pursuit' ? p.angle : railCarAngle(p);
-      if (p.state === 'pursuit') {
-        const flashOn = Math.floor(world.elapsed*6)%2===0;
-        ctx.fillStyle = flashOn ? 'rgba(255,50,50,0.9)' : 'rgba(50,110,255,0.9)';
-        ctx.beginPath(); ctx.arc(p.x-camX, p.y-camY-20, 5, 0, Math.PI*2); ctx.fill();
-      }
-      drawEmojiCar(p.x-camX, p.y-camY, '🚓', 34, angle);
+      const pursuing = p.state === 'pursuit';
+      const flashOn = pursuing && Math.floor(world.elapsed*6)%2===0;
+      drawVectorCar(p.x-camX, p.y-camY, angle, { body:'#f4f4f4', roof:'#1c1c1c', length:34, width:20, isPolice:true, flashOn, dimLights: !pursuing });
     }
-    drawEmojiCar(world.x-camX, world.y-camY, world.car.emoji, 40, world.faceAngle);
+    drawVectorCar(world.x-camX, world.y-camY, world.faceAngle, world.car.visual);
 
     for (const pt of world.particles) {
       ctx.globalAlpha = Math.max(0, pt.life); ctx.fillStyle = pt.color;
@@ -1310,7 +1523,8 @@ function draw() {
     }
   } else {
     // Kleine idle animatie in menu: dummy auto op de weg
-    drawEmojiCar(canvas.width/2, canvas.height*0.72, '🚗', 40, 0);
+    const previewCar = CARS.find(c => c.id === save.selectedCar) || CARS[0];
+    drawVectorCar(canvas.width/2, canvas.height*0.72, 0, previewCar.visual);
   }
 
   ctx.restore();
