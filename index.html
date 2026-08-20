@@ -366,8 +366,10 @@ function laneOffset(axis, dir) { return axis==='x' ? LANE_OFFSET*dir : -LANE_OFF
 
 function buildCity() {
   const blocks = [];
-  const blockTypes = ['building','building','building','park','lot'];
-  const houseSubtypes = ['house','house','apartment','shop','industrial'];
+  // Dichtere stad: meer gebouwen, iets minder lege parken/parkeerterreinen
+  const blockTypes = ['building','building','building','building','park','lot'];
+  const buildingSubtypes = ['flatSmall','flatSmall','flatMed','flatMed','flatHigh','shopStore','shopSuper','shopRestaurant','shopGas','industrial'];
+  const roofDetailKinds = ['vent','ac','antenna','tank'];
   for (let i=0; i<GRID_N; i++) {
     const col = [];
     for (let j=0; j<GRID_N; j++) {
@@ -377,9 +379,24 @@ function buildCity() {
       const w = x1-x0, h = y1-y0;
       const block = { x0,y0,x1,y1, type };
       if (type === 'building') {
-        block.subtype = houseSubtypes[Math.floor(Math.random()*houseSubtypes.length)];
-        block.wallColor = `hsl(${20+Math.random()*25},30%,${38+Math.random()*10}%)`;
-        block.roofColor = `hsl(${5+Math.random()*20},40%,${24+Math.random()*8}%)`;
+        block.subtype = buildingSubtypes[Math.floor(Math.random()*buildingSubtypes.length)];
+        block.wallColor = `hsl(${20+Math.random()*25},28%,${40+Math.random()*10}%)`;
+        block.roofColor = `hsl(${5+Math.random()*20},35%,${26+Math.random()*8}%)`;
+        // Details op het dak (ventilatie/airco/antenne/watertank), aantal afhankelijk van hoogte
+        const detailCount = block.subtype==='flatHigh' ? 3 : block.subtype==='flatMed' ? 2 : block.subtype.startsWith('shop') ? 1 : 2;
+        block.roofDetails = [];
+        for (let k=0;k<detailCount;k++) {
+          block.roofDetails.push({ kind: roofDetailKinds[Math.floor(Math.random()*roofDetailKinds.length)], rx: 0.15+Math.random()*0.7, ry: 0.15+Math.random()*0.55 });
+        }
+        // Eigen kleine parkeerplek/inrit vóór het gebouw (in de marge van het blok)
+        block.frontCars = [];
+        if (block.subtype.startsWith('shop')) {
+          const n = block.subtype==='shopSuper' ? 2 : 1;
+          for (let k=0;k<n;k++) {
+            const kd = TRAFFIC_KINDS[Math.floor(Math.random()*TRAFFIC_KINDS.length)];
+            block.frontCars.push({ dx: w*(0.25+k*0.4), dy: 8, rot: 0, visual:{ body: randomTrafficColor(), roof:'rgba(0,0,0,0.45)', length:kd.length*0.5, width:kd.width*0.5 } });
+          }
+        }
       } else if (type === 'park') {
         block.groundColor = `hsl(100,32%,${32+Math.random()*8}%)`;
         block.trees = [];
@@ -1105,59 +1122,144 @@ function spawnParticles(x, y, color, count=14) {
 
 function drawBuildingBlock(b, sx, sy, w, h) {
   ctx.fillStyle = '#3d6b34'; ctx.fillRect(sx,sy,w,h); // grasrand/tuintje eromheen
-  const pad = b.subtype === 'apartment' ? 4 : (b.subtype === 'industrial' ? 6 : 14);
+  const pad = 10;
   const bx = sx+pad, by = sy+pad, bw = w-pad*2, bh = h-pad*2;
 
-  // schaduw van het hele gebouw (alsof het licht van linksboven komt)
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.fillRect(bx+6, by+8, bw, bh);
+  if (b.subtype === 'flatSmall') drawFlat(b, bx,by,bw,bh, 0.30, 3);
+  else if (b.subtype === 'flatMed') drawFlat(b, bx,by,bw,bh, 0.44, 5);
+  else if (b.subtype === 'flatHigh') drawFlat(b, bx,by,bw,bh, 0.58, 7);
+  else if (b.subtype === 'shopSuper') drawShop(b, bx,by,bw,bh, 'SUPERMARKT', true);
+  else if (b.subtype === 'shopRestaurant') drawShop(b, bx,by,bw,bh, 'RESTAURANT', false, true);
+  else if (b.subtype === 'shopGas') drawGasStation(b, bx,by,bw,bh);
+  else if (b.subtype === 'industrial') drawIndustrial(b, bx,by,bw,bh);
+  else drawShop(b, bx,by,bw,bh, 'WINKEL', false);
+}
 
-  if (b.subtype === 'apartment') {
-    ctx.fillStyle = b.wallColor; ctx.fillRect(bx,by,bw,bh);
-    ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(bx+bw-8,by,8,bh); // schaduwzijde
-    ctx.fillStyle = 'rgba(120,190,255,0.75)';
-    const cols = 4, rows = 4;
-    for (let r=0;r<rows;r++) for (let c=0;c<cols;c++) {
-      ctx.fillRect(bx+bw*(0.1+c*0.8/cols), by+16+r*(bh-26)/rows, bw*0.5/cols, (bh-26)/rows*0.55);
+// Basis-extrusie: tekent een dak (top face) boven een zichtbare muurband (front face),
+// met schaduw en een donkerder rechterzijde, zodat het gebouw hoogte lijkt te hebben.
+function drawExtrudedBuilding(bx,by,bw,bh, roofColor, wallColor, heightRatio) {
+  const wallH = bh*heightRatio;
+  const roofH = bh-wallH;
+  const sideW = Math.max(4, bw*0.09);
+  // schaduw op de grond, iets naar rechtsonder
+  ctx.fillStyle = 'rgba(0,0,0,0.26)';
+  ctx.fillRect(bx+6, by+roofH+6, bw, wallH+4);
+  // voormuur (front face = de zichtbare 'hoogte')
+  ctx.fillStyle = wallColor;
+  ctx.fillRect(bx, by+roofH, bw, wallH);
+  // dak (top face)
+  ctx.fillStyle = roofColor;
+  ctx.fillRect(bx, by, bw, roofH);
+  // dakrand-highlight linksboven (licht van linksboven)
+  ctx.fillStyle = 'rgba(255,255,255,0.20)';
+  ctx.fillRect(bx, by, bw, 3);
+  ctx.fillRect(bx, by, 3, roofH);
+  // scherpe schaduwrand tussen dak en muur (geeft de dakrand diepte)
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.fillRect(bx, by+roofH-2, bw, 3);
+  // donkere rechterzijde (zij-vlak van het gebouw)
+  ctx.fillStyle = 'rgba(0,0,0,0.26)';
+  ctx.fillRect(bx+bw-sideW, by, sideW, bh);
+  return { roofH, wallH, sideW };
+}
+
+function drawRoofDetails(b, bx, by, bw, roofH) {
+  for (const d of b.roofDetails) {
+    const dx = bx + bw*d.rx, dy = by + roofH*d.ry;
+    if (d.kind === 'vent') {
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(dx+1,dy+1.5,5,3.5,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#8a8a8a'; ctx.beginPath(); ctx.arc(dx,dy,4.5,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(dx-1.3,dy-1.3,1.6,0,Math.PI*2); ctx.fill();
+    } else if (d.kind === 'ac') {
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(dx-6+1,dy-4+2,12,8);
+      ctx.fillStyle = '#c9c9c9'; ctx.fillRect(dx-6,dy-4,12,8);
+      ctx.strokeStyle='rgba(0,0,0,0.3)'; ctx.lineWidth=1;
+      ctx.beginPath(); ctx.moveTo(dx-4,dy-2); ctx.lineTo(dx+4,dy-2); ctx.moveTo(dx-4,dy+1); ctx.lineTo(dx+4,dy+1); ctx.stroke();
+    } else if (d.kind === 'antenna') {
+      ctx.strokeStyle = '#333'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(dx,dy+6); ctx.lineTo(dx,dy-10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(dx-4,dy-4); ctx.lineTo(dx+4,dy-4); ctx.moveTo(dx-3,dy-7); ctx.lineTo(dx+3,dy-7); ctx.stroke();
+    } else if (d.kind === 'tank') {
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(dx+1,dy+9,7,3,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#8a6a45'; ctx.fillRect(dx-6,dy-6,12,12);
+      ctx.fillStyle = '#a3805a'; ctx.beginPath(); ctx.ellipse(dx,dy-6,6,2.5,0,0,Math.PI*2); ctx.fill();
     }
-    // dak (overstekend, geeft hoogte-indruk)
-    ctx.fillStyle = b.roofColor; ctx.fillRect(bx-4,by-8,bw+8,16);
-    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(bx-4,by-8,bw+8,4);
-  } else if (b.subtype === 'shop') {
-    ctx.fillStyle = b.wallColor; ctx.fillRect(bx,by+bh*0.25,bw,bh*0.75);
-    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(bx+bw-6,by+bh*0.25,6,bh*0.75);
-    ctx.fillStyle = 'rgba(160,220,255,0.85)';
-    ctx.fillRect(bx+bw*0.1, by+bh*0.42, bw*0.8, bh*0.34);
-    ctx.fillStyle = b.roofColor; ctx.fillRect(bx-6,by-6,bw+12,bh*0.3);
-    ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(bx-6,by-6,bw+12,4);
-    ctx.font = Math.max(11, bw*0.11)+'px Arial'; ctx.fillStyle='#fff'; ctx.textAlign='center';
-    ctx.fillText('🏪 SHOP', bx+bw/2, by+bh*0.14);
-  } else if (b.subtype === 'industrial') {
-    ctx.fillStyle = b.wallColor; ctx.fillRect(bx,by,bw,bh);
-    ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(bx+bw-10,by,10,bh);
-    ctx.fillStyle = b.roofColor; ctx.fillRect(bx-4,by-4,bw+8,bh*0.5);
-    ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(bx-4,by-4,bw+8,4);
-    // ventilatiekokers
-    ctx.fillStyle = '#8a8a8a';
-    for (let k=0;k<3;k++) { ctx.beginPath(); ctx.arc(bx+bw*(0.25+k*0.25), by+bh*0.22, Math.min(bw,bh)*0.05, 0, Math.PI*2); ctx.fill(); }
-    // laaddeur
-    ctx.fillStyle = '#3a3a3a'; ctx.fillRect(bx+bw*0.28, by+bh*0.66, bw*0.44, bh*0.3);
-    ctx.strokeStyle='rgba(255,255,255,0.25)'; ctx.lineWidth=2;
-    for (let k=1;k<4;k++) { ctx.beginPath(); ctx.moveTo(bx+bw*0.28, by+bh*0.66+k*bh*0.3/4); ctx.lineTo(bx+bw*0.72, by+bh*0.66+k*bh*0.3/4); ctx.stroke(); }
-  } else {
-    // huis: dak, muren, deur, ramen
-    ctx.fillStyle = b.wallColor; ctx.fillRect(bx, by+bh*0.32, bw, bh*0.68);
-    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(bx+bw-6, by+bh*0.32, 6, bh*0.68);
-    ctx.fillStyle = b.roofColor;
-    ctx.beginPath(); ctx.moveTo(bx-6, by+bh*0.34); ctx.lineTo(bx+bw/2, by-8); ctx.lineTo(bx+bw+6, by+bh*0.34); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    ctx.beginPath(); ctx.moveTo(bx+bw/2, by-8); ctx.lineTo(bx+bw+6, by+bh*0.34); ctx.lineTo(bx+bw*0.62, by+bh*0.30); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(255,235,150,0.85)';
-    ctx.fillRect(bx+bw*0.14, by+bh*0.5, bw*0.22, bh*0.2);
-    ctx.fillRect(bx+bw*0.64, by+bh*0.5, bw*0.22, bh*0.2);
-    ctx.fillStyle = '#4a3520';
-    ctx.fillRect(bx+bw*0.42, by+bh*0.62, bw*0.16, bh*0.38);
   }
+}
+
+function drawFlat(b, bx,by,bw,bh, heightRatio, floors) {
+  const { roofH, wallH } = drawExtrudedBuilding(bx,by,bw,bh, b.roofColor, b.wallColor, heightRatio);
+  // ramen in rijen op de muurband (elke rij = een verdieping)
+  ctx.fillStyle = 'rgba(140,200,255,0.8)';
+  const cols = Math.max(3, Math.round(bw/16));
+  const rowH = wallH/floors;
+  for (let r=0;r<floors;r++) {
+    for (let c=0;c<cols;c++) {
+      ctx.fillRect(bx+bw*(0.08+c*0.86/cols), by+roofH+r*rowH+rowH*0.28, bw*0.5/cols, rowH*0.44);
+    }
+  }
+  drawRoofDetails(b, bx, by, bw, roofH);
+}
+
+function drawShop(b, bx,by,bw,bh, label, wide, hasTerrace) {
+  const { roofH, wallH } = drawExtrudedBuilding(bx,by,bw,bh, b.roofColor, b.wallColor, wide?0.22:0.18);
+  // grote etalageruit
+  ctx.fillStyle = 'rgba(170,225,255,0.88)';
+  ctx.fillRect(bx+bw*0.08, by+roofH+wallH*0.18, bw*0.84, wallH*0.5);
+  // ingang
+  ctx.fillStyle = '#3a2a1a';
+  ctx.fillRect(bx+bw*0.42, by+roofH+wallH*0.35, bw*0.16, wallH*0.65);
+  // luifel (overhangt de rand tussen dak en muur)
+  ctx.fillStyle = 'rgba(220,60,50,0.9)';
+  ctx.fillRect(bx-2, by+roofH-3, bw+4, 6);
+  for (let k=0;k<Math.round(bw/14);k++) {
+    ctx.fillStyle = k%2===0 ? 'rgba(220,60,50,0.9)' : 'rgba(255,255,255,0.85)';
+    ctx.fillRect(bx+k*14, by+roofH+3, 14, 3);
+  }
+  ctx.font = 'bold ' + Math.max(9, bw*0.09) + 'px Arial'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  ctx.fillText(label, bx+bw/2, by+roofH*0.55);
+  drawRoofDetails(b, bx, by, bw, roofH);
+  // winkelwagentjes / parkeerplekje voor de deur (binnen de blokmarge)
+  ctx.font = '11px serif';
+  if (hasTerrace) {
+    for (let k=0;k<3;k++) { ctx.fillStyle='rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.arc(bx+bw*0.15+k*14, by+roofH+wallH+6, 5,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='#c9a866'; ctx.beginPath(); ctx.arc(bx+bw*0.15+k*14, by+roofH+wallH+4, 4.5,0,Math.PI*2); ctx.fill(); }
+  }
+  for (const fc of (b.frontCars||[])) drawVectorCar(bx+fc.dx, by-6+fc.dy, fc.rot, fc.visual);
+}
+
+function drawGasStation(b, bx,by,bw,bh) {
+  const { roofH, wallH } = drawExtrudedBuilding(bx,by,bw*0.42,bh, b.roofColor, b.wallColor, 0.18);
+  ctx.fillStyle = 'rgba(170,225,255,0.85)';
+  ctx.fillRect(bx+bw*0.06, by+roofH+wallH*0.2, bw*0.3, wallH*0.5);
+  // overkapping boven de pompen
+  const capX = bx+bw*0.5, capY = by+bh*0.28, capW = bw*0.46, capH = bh*0.4;
+  ctx.fillStyle='rgba(0,0,0,0.22)'; ctx.fillRect(capX+4,capY+4,capW,capH*0.5);
+  ctx.fillStyle = '#c94b3a'; ctx.fillRect(capX,capY,capW,capH*0.28);
+  ctx.fillStyle='rgba(255,255,255,0.2)'; ctx.fillRect(capX,capY,capW,4);
+  ctx.fillStyle = '#8a8a8a';
+  ctx.fillRect(capX+4, capY+capH*0.3, 4, capH*0.7);
+  ctx.fillRect(capX+capW-8, capY+capH*0.3, 4, capH*0.7);
+  // pompen
+  for (let k=0;k<2;k++) {
+    const px = capX+capW*(0.3+k*0.4), py = capY+capH*0.62;
+    ctx.fillStyle='rgba(0,0,0,0.2)'; ctx.fillRect(px-5+1,py-9+1,10,18);
+    ctx.fillStyle = '#e0e0e0'; ctx.fillRect(px-5,py-9,10,18);
+    ctx.fillStyle = '#c94b3a'; ctx.fillRect(px-5,py-9,10,4);
+  }
+  drawRoofDetails(b, bx, by, bw*0.42, roofH);
+}
+
+function drawIndustrial(b, bx,by,bw,bh) {
+  const { roofH, wallH } = drawExtrudedBuilding(bx,by,bw,bh, b.roofColor, b.wallColor, 0.34);
+  // ventilatiekokers op het dak
+  ctx.fillStyle = '#8a8a8a';
+  for (let k=0;k<3;k++) { ctx.beginPath(); ctx.arc(bx+bw*(0.22+k*0.28), by+roofH*0.5, Math.min(bw,bh)*0.045, 0, Math.PI*2); ctx.fill(); }
+  // laaddeur met panelen
+  ctx.fillStyle = '#3a3a3a'; ctx.fillRect(bx+bw*0.26, by+roofH+wallH*0.22, bw*0.48, wallH*0.68);
+  ctx.strokeStyle='rgba(255,255,255,0.22)'; ctx.lineWidth=2;
+  for (let k=1;k<4;k++) { const yy = by+roofH+wallH*0.22+k*wallH*0.68/4; ctx.beginPath(); ctx.moveTo(bx+bw*0.26,yy); ctx.lineTo(bx+bw*0.74,yy); ctx.stroke(); }
+  drawRoofDetails(b, bx, by, bw, roofH);
 }
 
 /* ---------------- BANKOVERVAL-INTRO ---------------- */
